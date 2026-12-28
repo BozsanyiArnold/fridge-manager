@@ -6,7 +6,7 @@ A user opens a fridge on their phone to answer two questions at a glance. What s
 
 | Feature | Required behavior |
 | --- | --- |
-| Register and sign in | Create an account with an email address and password, then sign in. A session survives closing and reopening the browser and lasts seven days from login. The user can sign out earlier. |
+| Register and sign in | Create an account with an email address and password, then sign in. A session survives closing and reopening the browser and expires after seven days without a user-triggered API request. The user can sign out earlier. |
 | Recover a password | Request a reset link by email, choose a new password, and sign in with it. Completing a reset invalidates existing sessions. |
 | Create a fridge | Enter a name, such as “Kitchen”. The system generates the fridge ID and assigns the fridge to its creator. A user can have several fridges and can open only their own. |
 | Manage metrics | View, add, rename, or delete personal units in a separate **Manage metrics** screen. Each account starts with g, kg, mL, L, and pieces. A user's metrics are available in all their fridges. |
@@ -127,7 +127,7 @@ erDiagram
         date expiration_date
     }
     user_session {
-        bytea token_hash PK
+        uuid id PK
         uuid user_id FK
         timestamptz expires_at
     }
@@ -160,7 +160,9 @@ The second script creates accounts, sessions, password resets, personal metrics 
 ### Implementation steps
 
 1. **Connect NestJS to PostgreSQL.** Use the scripts above as the initial migration. Create modules for authentication, fridges, metrics, and items. Apply a global validation pipe to incoming requests. Validate email format, required fields, positive amounts, category values, and real calendar dates. Use `YYYY-MM-DD` strings for expiration dates across the API. [NestJS request validation](https://docs.nestjs.com/techniques/validation)
-2. **Implement registration and sessions.** Normalize email addresses before lookup and hash passwords with Argon2id. Create the account and its starter metrics in one transaction. On successful login, generate a random 32-byte session token, store its SHA-256 digest in `user_session`, and send the token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie with a seven-day lifetime. On each protected request, look up the digest and require `expires_at > now()`. Keep the original deadline across requests. On logout, delete the session and clear the cookie. Protect state-changing cookie requests against CSRF.
+2. **Implement registration and sessions.** Normalize email addresses before lookup and hash passwords with Argon2id. Create the account and its starter metrics in one transaction. On login, create a session and issue a signed JWT with user UUID (`sub`), session UUID (`sid`) and expiration (`exp`) in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Set the JWT and cookie deadlines to the session deadline. Verify the signature and expiry on every protected request and require a matching live session. On logout, delete the session and clear the cookie. Protect state-changing cookie requests against CSRF.
+
+   Send `X-User-Activity: 1` only from explicit UI actions such as selecting a fridge or saving an item. Omit it on startup, automatic session restoration, polling, retries and background refreshes. The header indicates intent and grants no permissions. For authenticated user actions, update the matching session only where `expires_at > now()`, setting `expires_at = now() + interval '168 hours'`. Use the returned deadline to reissue the JWT and cookie. Reject expired sessions with `401`. Background requests leave both deadlines untouched.
 3. **Implement password recovery.** Return the same acknowledgement for every reset request. For a registered email, generate a random token, replace that user's stored reset digest, and email a one-hour link. When the user submits a new password, consume the valid token, update the password hash, and revoke the user's sessions in one transaction. Rate-limit login and recovery requests.
 4. **Implement the metric endpoints.** Derive the owner from the authenticated session. List and rename only active metrics owned by that user. Trim labels, reject blanks, and return `409` for an explicit add or rename that duplicates an active label for that user, ignoring case. On delete, set `deleted_at` if it is null and return `204`, including for repeated deletes by the owner. Return `404` for IDs unavailable to the user.
 5. **Implement the fridge and item endpoints.** Scope fridge and item queries by authenticated fridge membership. When assigning a saved metric, check that it is active and lock its row in the same transaction as the item save so a concurrent deletion cannot invalidate the assignment. When the request supplies a new label, create the metric and save the item in one transaction. If a concurrent request already saved the same active label, reuse that metric. Return `401` for an invalid session and `404` when a requested fridge, item, or metric is unavailable to the user. Order inventory by `expiration_date, id` and include the metric details even if the metric was removed.

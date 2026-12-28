@@ -35,12 +35,12 @@ CREATE TABLE metric (
     UNIQUE (id, owner_id)
 );
 
--- One row per login, keyed by the SHA-256 digest of the random cookie token.
--- The user UUID identifies the account. The fixed deadline is one week
--- (168 hours) from login. Require expires_at > now() without extending it.
--- Delete this row on logout and all sessions for the user on password reset.
+-- Each login gets a stable UUID carried in the signed JWT's sid claim.
+-- Match user_id to sub and reject expired rows. Only explicit user actions
+-- move expires_at to 168 hours from the action. Background reads never renew.
+-- Delete the row on logout and all of a user's rows on password reset.
 CREATE TABLE user_session (
-    token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
     expires_at timestamptz NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '168 hours')
 );
