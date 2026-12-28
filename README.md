@@ -175,7 +175,7 @@ All paths below are relative to `/api`. Item requests use `name`, `amount`, `cat
 
 | Method and path | Behavior |
 | --- | --- |
-| `POST /auth/register`, `POST /auth/login` | Create an account or establish a session using email and password. |
+| `POST /auth/registration`, `POST /auth/login` | Create an account or establish a session using email and password. |
 | `GET /auth/me`, `POST /auth/logout` | Restore the signed-in view on reload or end the current session. |
 | `POST /auth/forgot-password`, `POST /auth/reset-password` | Request a reset email or submit the token and new password. |
 | `GET /fridges`, `POST /fridges` | List the signed-in user's fridges or create one from a name. |

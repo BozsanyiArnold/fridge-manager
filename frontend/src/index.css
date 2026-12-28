@@ -1,4 +1,49 @@
+@import '@fontsource-variable/nunito';
+@import '@fontsource-variable/dm-sans';
+
 body {
-  font-family: system-ui, sans-serif;
-  text-align: center;
+  margin: auto;
+  width: min(86%, 1180px);
+  background: #fff9eb;
+  color: #20231c;
+  font-family: 'DM Sans Variable', sans-serif;
+}
+#root { min-height: 100svh; display: flex; flex-direction: column; }
+header, main, footer, span:has(> svg), .brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header { padding: 32px 0; }
+a { color: inherit; font-weight: 700; }
+.brand { font: 1000 26px 'Nunito Variable'; letter-spacing: -1px; gap: 9px; text-decoration: none; }
+.brand svg { fill: #ffcd45; }
+header .MuiButton-root { color: inherit; border: 2px solid; padding: 6px 25px; border-radius: 40px; }
+main { flex: 1; padding: 30px 0 56px; }
+section { width: 51%; }
+h1 { font: 1000 clamp(56px, 7.3vw, 102px)/1 'Nunito Variable'; letter-spacing: -.06em; margin: 0; }
+em { color: #d84428; font-style: normal; }
+p { font-size: clamp(19px, 1.65vw, 23px); line-height: 1.5; max-width: 460px; margin: 26px 0 34px; }
+main .MuiButton-root { border-radius: 40px; padding: 14px 31px; background: #df4527; box-shadow: 0 4px #22251d; border: 2px solid #22251d; color: white; }
+main .MuiButton-root:hover { background: #bd341b; }
+main .MuiButton-root:disabled { background: #eee; color: #555; }
+img { width: 47%; mix-blend-mode: multiply; }
+footer { border-top: 1px solid #dcd5c3; padding: 32px 4%; font-weight: 700; }
+footer span { gap: 12px; }
+footer svg { padding: 10px; background: #d8edbb; border-radius: 50%; }
+footer span:nth-child(2) svg { background: #ffe192; }
+footer span:last-child svg { background: #ffc9ac; }
+section:has(a:first-child) { max-width: 450px; }
+section a + h1 { font-size: clamp(36px,4vw,52px); margin: 30px 0; }
+form { display: grid; gap: 20px; }
+@media(max-width: 780px) {
+  header { padding: 22px 0; }
+  .brand { font-size: 19px; gap: 4px; }
+  header .MuiButton-root { padding: 4px 12px; font-size: 14px; }
+  main { flex-direction: column; gap: 38px; text-align: center; }
+  section { width: 100%; }
+  h1 { font-size: clamp(44px, 12vw, 76px); }
+  p { margin: 20px auto 26px; }
+  img { width: min(90%, 360px); }
+  footer { flex-direction: column; gap: 16px; }
 }
