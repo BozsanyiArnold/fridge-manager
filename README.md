@@ -90,7 +90,12 @@ Angular provides the mobile-first interface. NestJS exposes a JSON API under `/a
 ```mermaid
 erDiagram
     direction LR
-    app_user ||--o{ fridge : owns
+    app_user ||--o{ fridge_member : joins
+    fridge ||--o{ fridge_member : includes
+    fridge_member {
+        uuid fridge_id PK,FK
+        uuid user_id PK,FK
+    }
     app_user ||--o{ metric : owns
     fridge ||--o{ item : contains
     metric ||--o{ item : "is used by"
@@ -103,7 +108,6 @@ erDiagram
     }
     fridge {
         uuid id PK
-        uuid owner_id FK
         text name
     }
     metric {
@@ -138,82 +142,22 @@ Each item stores a metric ID. Composite foreign keys enforce that the fridge, it
 
 ### Database setup
 
-During implementation, connect to the maintenance database (`postgres`) with a role that can create databases. Run this statement once, outside a transaction.
+From the repository root, run these commands once against a fresh PostgreSQL instance with a role that can create databases.
 
-```sql
-CREATE DATABASE fridge_management;
+```sh
+psql -v ON_ERROR_STOP=1 -d postgres -f db/001_database.sql
+psql -v ON_ERROR_STOP=1 -d fridge_management -f db/002_users.sql
 ```
 
-Reconnect to `fridge_management` and run the following schema in one transaction. With `psql`, switch databases using `\connect fridge_management`. [PostgreSQL connection commands](https://www.postgresql.org/docs/current/app-psql.html)
-
-```sql
-BEGIN;
-
-CREATE TABLE app_user (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    email text NOT NULL UNIQUE CHECK (email <> '' AND email = lower(btrim(email))),
-    password_hash text NOT NULL
-);
-
-CREATE TABLE fridge (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-    name text NOT NULL CHECK (name ~ '[^[:space:]]'),
-    UNIQUE (id, owner_id)
-);
-
-CREATE TABLE metric (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-    label text NOT NULL CHECK (label = btrim(label) AND label ~ '[^[:space:]]'),
-    deleted_at timestamptz,
-    UNIQUE (id, owner_id)
-);
-
-CREATE TABLE item (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    fridge_id uuid NOT NULL,
-    owner_id uuid NOT NULL,
-    name text NOT NULL CHECK (name ~ '[^[:space:]]'),
-    amount numeric NOT NULL CHECK (
-        amount > 0 AND amount < 'Infinity'::numeric AND amount = round(amount, 3)
-    ),
-    metric_id uuid NOT NULL,
-    category text NOT NULL CHECK (category IN ('consumable', 'ingredient')),
-    expiration_date date NOT NULL CHECK (isfinite(expiration_date)),
-    FOREIGN KEY (fridge_id, owner_id) REFERENCES fridge(id, owner_id) ON DELETE CASCADE,
-    FOREIGN KEY (metric_id, owner_id) REFERENCES metric(id, owner_id)
-);
-
-CREATE TABLE user_session (
-    token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
-    user_id uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-    expires_at timestamptz NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '168 hours')
-);
-
-CREATE TABLE password_reset (
-    user_id uuid PRIMARY KEY REFERENCES app_user(id) ON DELETE CASCADE,
-    token_hash bytea NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
-    expires_at timestamptz NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '1 hour')
-);
-
-CREATE INDEX fridge_owner_idx ON fridge (owner_id);
-CREATE UNIQUE INDEX metric_owner_active_label_idx ON metric (owner_id, lower(label))
-    WHERE deleted_at IS NULL;
-CREATE INDEX item_fridge_expiry_idx ON item (fridge_id, expiration_date, id);
-CREATE INDEX item_metric_idx ON item (metric_id, owner_id);
-CREATE INDEX user_session_user_idx ON user_session (user_id);
-
-COMMIT;
-```
+The second script creates accounts, sessions, password resets, personal metrics and fridge memberships. Insert the fridge and its first membership in the same transaction. Check membership for fridge access. Inventory tables are pending.
 
 ### Implementation steps
 
-1. **Connect NestJS to PostgreSQL.** Use the schema above as the initial migration. Create modules for authentication, fridges, metrics, and items. Apply a global validation pipe to incoming requests. Validate email format, required fields, positive amounts, category values, and real calendar dates. Use `YYYY-MM-DD` strings for expiration dates across the API. [NestJS request validation](https://docs.nestjs.com/techniques/validation)
+1. **Connect NestJS to PostgreSQL.** Use the scripts above as the initial migration. Create modules for authentication, fridges, metrics, and items. Apply a global validation pipe to incoming requests. Validate email format, required fields, positive amounts, category values, and real calendar dates. Use `YYYY-MM-DD` strings for expiration dates across the API. [NestJS request validation](https://docs.nestjs.com/techniques/validation)
 2. **Implement registration and sessions.** Normalize email addresses before lookup and hash passwords with Argon2id. Create the account and its starter metrics in one transaction. On successful login, generate a random 32-byte session token, store its SHA-256 digest in `user_session`, and send the token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie with a seven-day lifetime. On each protected request, look up the digest and require `expires_at > now()`. Keep the original deadline across requests. On logout, delete the session and clear the cookie. Protect state-changing cookie requests against CSRF.
 3. **Implement password recovery.** Return the same acknowledgement for every reset request. For a registered email, generate a random token, replace that user's stored reset digest, and email a one-hour link. When the user submits a new password, consume the valid token, update the password hash, and revoke the user's sessions in one transaction. Rate-limit login and recovery requests.
 4. **Implement the metric endpoints.** Derive the owner from the authenticated session. List and rename only active metrics owned by that user. Trim labels, reject blanks, and return `409` for an explicit add or rename that duplicates an active label for that user, ignoring case. On delete, set `deleted_at` if it is null and return `204`, including for repeated deletes by the owner. Return `404` for IDs unavailable to the user.
-5. **Implement the fridge and item endpoints.** Scope fridge and item queries by the authenticated owner. When assigning a saved metric, check that it is active and lock its row in the same transaction as the item save so a concurrent deletion cannot invalidate the assignment. When the request supplies a new label, create the metric and save the item in one transaction. If a concurrent request already saved the same active label, reuse that metric. Return `401` for an invalid session and `404` when a requested fridge, item, or metric is unavailable to the user. Order inventory by `expiration_date, id` and include the metric details even if the metric was removed.
+5. **Implement the fridge and item endpoints.** Scope fridge and item queries by authenticated fridge membership. When assigning a saved metric, check that it is active and lock its row in the same transaction as the item save so a concurrent deletion cannot invalidate the assignment. When the request supplies a new label, create the metric and save the item in one transaction. If a concurrent request already saved the same active label, reuse that metric. Return `401` for an invalid session and `404` when a requested fridge, item, or metric is unavailable to the user. Order inventory by `expiration_date, id` and include the metric details even if the metric was removed.
 6. **Build the Angular screens.** Provide registration, login, password recovery, fridge creation and selection, a separate metrics screen, and inventory. Use the same item form for add and edit. Build the metric dropdown with a labeled search input and single-select chips that support taps and keyboard selection. Place a number input (`type="number"`, `step="0.001"`) labeled **Amount** directly after the metric picker. Keep form values when changing the metric or retrying a failed save. Use a single-column inventory on phones with visible add, edit, and remove controls. Confirm removal using the item's name. [Angular reactive forms](https://angular.dev/guide/forms/reactive-forms)
 7. **Apply the expiry rules in the inventory view.** Compare calendar dates at day precision to avoid timezone or daylight-saving shifts. Derive warnings when rendering, after edits, at local midnight, and when the app returns to the foreground. Use the same rule and labels at every screen size.
 
