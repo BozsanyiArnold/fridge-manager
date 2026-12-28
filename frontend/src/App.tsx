@@ -19,13 +19,13 @@ function Registration() {
     event.preventDefault()
     if (pending) return
     const form = event.currentTarget
-    const data = new FormData(form)
-    const email = String(data.get('email')).trim().toLowerCase()
-    const password = String(data.get('password'))
+    const email = form.querySelector<HTMLInputElement>('input[name=email]')!.value.trim().toLowerCase()
+    const passwordInput = form.querySelector<HTMLInputElement>('input[name=password]')!
+    const password = passwordInput.value
     setError('')
     if (Array.from(password).length < 15 || Array.from(password).length > 128) {
       setShort(true)
-      form.querySelector<HTMLInputElement>('input[name=password]')?.focus()
+      passwordInput.focus()
       return
     }
     setPending(true)
