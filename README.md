@@ -142,7 +142,13 @@ Each item stores a metric ID. Composite foreign keys enforce that the fridge, it
 
 ### Database setup
 
-From the repository root, run these commands once against a fresh PostgreSQL instance with a role that can create databases.
+For Neon, select the intended branch and existing database in the SQL Editor. Skip `001_database.sql`. Run [002_users.sql](db/002_users.sql) once in an empty schema. For a terminal setup, use the direct connection string in `DATABASE_URL` and run this from the repository root.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/002_users.sql
+```
+
+For a fresh local PostgreSQL instance, run both commands from the repository root with a role that can create databases.
 
 ```sh
 psql -v ON_ERROR_STOP=1 -d postgres -f db/001_database.sql

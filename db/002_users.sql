@@ -1,3 +1,4 @@
+-- On Neon, select the target branch and database before running this script once.
 -- Start a transaction so the schema and indexes are installed together.
 BEGIN;
 
