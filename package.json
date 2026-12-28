@@ -1,0 +1,12 @@
+{
+  "name": "fridge-manager",
+  "private": true,
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "dev": "concurrently -k -n frontend,backend \"npm run dev -w frontend\" \"npm run start:dev -w backend\"",
+    "build": "npm run build --workspaces"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
