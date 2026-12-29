@@ -16,11 +16,23 @@ import { Accounts } from './accounts.js';
 import { z } from 'zod';
 
 const commonPasswords = new Set(dictionary['passwords-common']);
+// Email format rules, in regex order. Keep the frontend and API in sync.
+// - ^ and $ match the entire address. Reject "Contact: alex@example.com".
+// - Before @, allow ASCII letters, digits, _, +, hyphen (\x2d) and apostrophe.
+//   Accept "o'neal_2+work" and "alex-smith". Reject "alex smith" and "alex'".
+// - Dots separate nonempty parts. Accept "a.b" and reject ".a", "a..b" and "a.".
+// - Require exactly one @. Reject "alex@@example.com" and "alex.example.com".
+// - Domain labels allow ASCII letters, digits and internal hyphens. Accept
+//   "mail2.my-site.com" and reject "-site.com", "site-.com" and "my_site.com".
+// - Require a dot and at least two ASCII letters at the end. Accept "example.co.uk"
+//   and reject "localhost", "example.c" and "example.12".
+const emailPattern = /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9](?:[a-zA-Z0-9\x2d]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+const passwordPattern = /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u;
 export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .pipe(z.email().max(254));
+  .max(254).regex(emailPattern);
 
 export function authEmail(body: unknown) {
   return z.object({ email: emailSchema }).safeParse(body).data?.email;
@@ -28,12 +40,9 @@ export function authEmail(body: unknown) {
 
 const registration = z.strictObject({
   email: emailSchema,
-  password: z.string().refine((value) => {
-    const length = Array.from(value).length;
-    return (
-      length >= 15 && length <= 128 && !commonPasswords.has(value.toLowerCase())
-    );
-  }),
+  password: z.string().regex(passwordPattern).refine(
+    value => !commonPasswords.has(value.toLowerCase()),
+  ),
 });
 
 @Controller('api/auth')
@@ -58,7 +67,7 @@ export class RegistrationController {
           email: fields.email && 'Enter a valid email address.',
           password:
             fields.password &&
-            'Use 15–128 characters and avoid common passwords.',
+            'Use 15–128 characters with uppercase and lowercase letters, a number, and a special character. Avoid common passwords.',
         },
       });
     }

@@ -18,7 +18,7 @@ async function submit() {
     target: { value: 'Alex@Example.com' },
   })
   fireEvent.change(screen.getByLabelText(/^Password/), {
-    target: { value: ' My long test phrase! ' },
+    target: { value: ' My long test phrase1! ' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
@@ -37,7 +37,7 @@ it('signs in with exact credentials, loads the account without renewal and signs
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email: 'alex@example.com',
-      password: ' My long test phrase! ',
+      password: ' My long test phrase1! ',
     }),
   })
   expect(send).toHaveBeenNthCalledWith(2, '/api/auth/me', { cache: 'no-store' })
@@ -111,7 +111,7 @@ it('forgets the signup email and confirmation when leaving login', async () => {
     target: { value: 'alex@example.com' },
   })
   fireEvent.change(screen.getByLabelText(/^Password/), {
-    target: { value: ' My long test phrase! ' },
+    target: { value: ' My long test phrase1! ' },
   })
   fireEvent.click(screen.getByText('Create account'))
   await screen.findByText(/Account created/)

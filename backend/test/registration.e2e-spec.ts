@@ -16,7 +16,7 @@ const db = new PGlite();
 const endpoint = '/api/auth/registration';
 const credentials = {
   email: ' Alex@Example.com ',
-  password: ' My long test phrase! ',
+  password: ' My long test phrase1! ',
 };
 
 // Use the production SQL, but replace the transport so no test can reach Neon.
@@ -108,8 +108,15 @@ it('creates one account and its exact units across competing requests', async ()
 
 it.each([
   { email: 'invalid' },
-  { password: '😀'.repeat(14) },
-  { password: 'x'.repeat(129) },
+  { email: 'alex@localhost' },
+  { email: 'alex..smith@example.com' },
+  { email: 'alex@example-.com' },
+  { password: 'lowercase only 1!' },
+  { password: 'UPPERCASE ONLY 1!' },
+  { password: 'No digits at all!' },
+  { password: 'Only letters and 123' },
+  { password: 'Aa1!' + '😀'.repeat(10) },
+  { password: 'Aa1!' + 'x'.repeat(125) },
   { password: null },
   { admin: true },
 ])('rejects invalid input %j before writing', async (invalid) => {

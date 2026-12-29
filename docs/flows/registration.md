@@ -24,8 +24,12 @@ React provides immediate feedback. NestJS independently enforces the following r
 
 - Accept only a JSON object with two required string fields. Reject unknown fields and requests from unexpected browser origins. Limit the body to 16 KiB.
 - Trim and lowercase the email before validating its format and checking uniqueness. Use the same normalization on login and password recovery.
-- Accept 15–128 Unicode code points, including spaces. Preserve the password exactly. Reject common or compromised passwords using a local blocklist.
+- Accept 15–128 Unicode code points, including spaces. Require at least one uppercase letter, lowercase letter, decimal digit and punctuation mark or symbol. Spaces do not count as special characters. Preserve the password exactly. Reject common or compromised passwords using a local blocklist.
 - Rate-limit registration by client IP and normalized email before expensive hashing. Apply the same limits to new and existing addresses.
+
+### Why the minimum is 15 characters
+
+Fridge Manager uses a password as the sole sign-in factor. [NIST SP 800-63B-4, section 3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) specifies a minimum of 15 characters for this setup. The team considers 10 characters sufficient for this app. Both the signup form and the API currently enforce 15.
 
 ## How NestJS creates the account
 

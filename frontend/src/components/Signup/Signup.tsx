@@ -4,10 +4,8 @@ import AuthForm, {
   type FieldErrors,
 } from '../Shared/AuthForm'
 
-function validPassword(password: string) {
-  const length = Array.from(password).length
-  return length >= 15 && length <= 128
-}
+const passwordPattern =
+  /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u
 
 export default function Signup({
   onCreated,
@@ -54,8 +52,8 @@ export default function Signup({
         submitLabel="Create account"
         pendingLabel="Creating account…"
         passwordAutocomplete="new-password"
-        passwordHint="Use 15–128 characters."
-        validatePassword={validPassword}
+        passwordHint="Use 15–128 characters with uppercase and lowercase letters, a number, and a special character."
+        passwordPattern={passwordPattern}
         onSubmit={register}
       />
       <p>

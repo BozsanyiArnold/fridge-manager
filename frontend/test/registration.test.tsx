@@ -80,7 +80,7 @@ function SignupFlow() {
   )
 }
 
-function fill(password = ' A secret phrase! ') {
+function fill(password = ' A secret phrase1! ') {
   render(
     <MemoryRouter initialEntries={['/signup']}>
       <SignupFlow />
@@ -101,19 +101,19 @@ it('toggles visibility without submitting or changing the password', async () =>
   expect(input).toHaveAttribute('type', 'text')
   await user.click(screen.getByRole('button', { name: 'Hide password' }))
   expect(input).toHaveAttribute('type', 'password')
-  expect(input).toHaveValue(' A secret phrase! ')
+  expect(input).toHaveValue(' A secret phrase1! ')
   expect(send).not.toHaveBeenCalled()
 })
 
 it.each([14, 129])(
   'rejects %i Unicode characters and clears the error after editing',
   (length) => {
-    const input = fill('🍏'.repeat(length))
+    const input = fill('Aa1!' + '🍏'.repeat(length - 4))
     fireEvent.click(screen.getByText('Create account'))
     expect(input).toHaveFocus()
     expect(input).toBeInvalid()
     expect(send).not.toHaveBeenCalled()
-    fireEvent.change(input, { target: { value: '🍏'.repeat(15) } })
+    fireEvent.change(input, { target: { value: 'Aa1!' + '🍏'.repeat(11) } })
     expect(input).toBeValid()
   },
 )
@@ -131,7 +131,7 @@ it('submits once, normalizes email, preserves password and removes the form on c
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email: 'alex@example.com',
-      password: ' A secret phrase! ',
+      password: ' A secret phrase1! ',
     }),
   })
   pending.resolve(new Response(null, { status: 201 }))
@@ -218,7 +218,43 @@ it.each([true, false])(
     expect(emailInvalid ? email : password).toHaveFocus()
     expect(password).toHaveAccessibleDescription(fields.password)
     if (emailInvalid) expect(email).toHaveAccessibleDescription(fields.email)
-    fireEvent.change(password, { target: { value: 'A different password!' } })
+    fireEvent.change(password, { target: { value: 'A different password1!' } })
     expect(password).toBeValid()
   },
 )
+
+it.each([
+  'lowercase only 1!',
+  'UPPERCASE ONLY 1!',
+  'No digits at all!',
+  'Only letters and 123',
+])('blocks signup with a missing password category: %s', (password) => {
+  const input = fill(password)
+  fireEvent.click(screen.getByText('Create account'))
+  expect(input).toBeInvalid()
+  expect(input).toHaveFocus()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each([
+  'invalid',
+  'alex@localhost',
+  'alex..smith@example.com',
+  'alex@example-.com',
+])('blocks malformed address %s before submitting credentials', (value) => {
+  fill()
+  const email = screen.getByLabelText(/^Email/)
+  fireEvent.change(email, { target: { value } })
+  fireEvent.click(screen.getByText('Create account'))
+  expect(email).toBeInvalid()
+  expect(send).not.toHaveBeenCalled()
+  expect(email).toHaveFocus()
+  const tooltip = screen.getByRole('tooltip')
+  expect(tooltip).toHaveTextContent('Please enter a valid email')
+  expect(screen.getByText('Example: alex@example.com')).toHaveStyle({
+    display: 'block',
+    fontSize: '13px',
+  })
+  fireEvent.input(email, { target: { value: 'alex@example.com' } })
+  expect(email).toBeValid()
+})
