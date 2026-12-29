@@ -31,6 +31,7 @@ it.each([
       .spyOn(NestFactory, 'create')
       .mockResolvedValue({
         listen,
+        enableCors: vi.fn(),
         useBodyParser: vi.fn(),
         set: vi.fn(),
       } as unknown as Awaited<ReturnType<typeof NestFactory.create>>);

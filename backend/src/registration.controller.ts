@@ -1,3 +1,4 @@
+import { appOrigin } from './http.js';
 import {
   BadRequestException,
   Body,
@@ -55,10 +56,7 @@ export class RegistrationController {
   @Post('registration')
   @UseGuards(ThrottlerGuard)
   async register(@Body() body: unknown, @Headers('origin') origin?: string) {
-    if (
-      origin &&
-      origin !== (process.env.APP_ORIGIN ?? 'http://localhost:5173')
-    ) {
+    if (origin && origin !== appOrigin()) {
       throw new ForbiddenException();
     }
     const input = registration.safeParse(body);

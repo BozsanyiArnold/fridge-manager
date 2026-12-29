@@ -20,7 +20,6 @@ afterEach(() => {
 })
 
 it('mounts the landing page with links to signup and login', async () => {
-  send.mockResolvedValue(new Response(null, { status: 401 }))
   history.replaceState(null, '', '/')
   const root = document.createElement('div')
   root.id = 'root'
@@ -37,6 +36,7 @@ it('mounts the landing page with links to signup and login', async () => {
     'href',
     '/login',
   )
+  expect(send).not.toHaveBeenCalled()
   root.remove()
 })
 
@@ -127,6 +127,7 @@ it('submits once, normalizes email, preserves password and removes the form on c
   fireEvent.submit(input.closest('form')!)
   expect(send).toHaveBeenCalledTimes(1)
   expect(send).toHaveBeenCalledWith('/api/auth/registration', {
+    credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
