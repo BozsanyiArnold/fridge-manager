@@ -41,6 +41,10 @@ jobs:
           project_id: fridge-manager-frontend
           service_account: github-frontend-deploy@fridge-manager-frontend.iam.gserviceaccount.com
           workload_identity_provider: projects/446474421474/locations/global/workloadIdentityPools/fridge-github/providers/frontend-hosting
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node --test .github/scripts/hosting.test.mjs
       - name: Resolve API origin
         id: api
         run: |
@@ -50,11 +54,8 @@ jobs:
               --region=europe-west3 --project=fridge-manager-backend \
               --format='value(status.url)')
           fi
-          if [[ ! "$origin" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]; then
-            echo "::error::Expected an HTTPS API origin without a path. Check Cloud Run or VITE_API_BASE_URL."
-            exit 1
-          fi
-          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+          validated=$(node .github/scripts/hosting.mjs origin "$origin")
+          echo "origin=$validated" >> "$GITHUB_OUTPUT"
 
   build:
     needs: resolve-api
@@ -100,7 +101,7 @@ jobs:
         run: firebase emulators:exec --project demo-fridge-manager --only hosting "node frontend/test/hosting.smoke.mjs"
 
   deploy:
-    needs: smoke
+    needs: [smoke, resolve-api]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -124,7 +125,12 @@ jobs:
         with: *frontend_auth
       - name: Publish preview
         if: inputs.target == 'preview'
-        run: firebase hosting:channel:deploy "preview-$GITHUB_RUN_ID" --expires 7d --no-authorized-domains --project fridge-manager-frontend --non-interactive
+        env:
+          API_ORIGIN: ${{ needs.resolve-api.outputs.origin }}
+        run: |
+          report="$RUNNER_TEMP/preview.json"
+          firebase hosting:channel:deploy "preview-$GITHUB_RUN_ID" --expires 7d --no-authorized-domains --project fridge-manager-frontend --non-interactive --json > "$report"
+          node .github/scripts/hosting.mjs preview "$API_ORIGIN" "$report"
       - name: Publish live
         if: inputs.target == 'live'
         run: firebase deploy --only hosting --project fridge-manager-frontend --non-interactive
