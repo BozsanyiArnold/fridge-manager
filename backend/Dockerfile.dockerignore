@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!backend/
+backend/**
+!backend/package.json
+!backend/nest-cli.json
+!backend/tsconfig*.json
+!backend/src/
+!backend/src/**/*.ts

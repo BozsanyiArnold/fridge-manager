@@ -124,3 +124,11 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Backend container for Cloud Run
+
+The [Backend container workflow](../.github/workflows/backend-image.yml) builds the Linux AMD64 image on a GitHub-hosted runner for backend pull requests, relevant pushes to main and manual runs. The runner uses the repository root as the build context because npm workspaces share a lockfile. The Dockerfile-specific ignore file limits the context to manifests, build configuration and API source.
+
+The smoke test checks the root endpoint on a non-default port. It needs no database credentials. The image stays on the temporary runner. Publishing to Artifact Registry and deploying to Cloud Run are separate steps.
+
+For deployment, supply DATABASE_URL and JWT_SECRET through Secret Manager and set APP_ORIGIN to the exact frontend origin. Route /api through the same public origin as the frontend. Configure TRUSTED_PROXIES only for trusted ingress addresses. Cloud Run injects PORT. The app binds to 0.0.0.0 and defaults to 8080 inside the image. See the [Cloud Run container contract](https://cloud.google.com/run/docs/container-contract) and [session configuration](../docs/flows/login.md).
