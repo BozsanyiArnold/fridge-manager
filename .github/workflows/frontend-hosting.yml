@@ -92,3 +92,18 @@ jobs:
       - name: Publish live
         if: inputs.target == 'live'
         run: firebase deploy --only hosting --project fridge-manager-frontend --non-interactive
+      - name: Identify failed Firebase requests
+        if: failure() && hashFiles('firebase-debug.log') != ''
+        run: |
+          # Never publish the raw CLI log. It can contain credentials and request bodies.
+          node <<'JS'
+          const { readFileSync } = require('node:fs')
+          const log = readFileSync('firebase-debug.log', 'utf8')
+          const statuses = /<<< \[apiv2\]\[status\] ([A-Z]+) https:\/\/([a-z0-9.-]+\.googleapis\.com)\/\S* (\d{3})/g
+          for (const [, method, host, status] of log.matchAll(statuses)) {
+            console.log(method, host, status)
+          }
+          for (const code of ['PERMISSION_DENIED', 'UNAUTHENTICATED', 'SERVICE_DISABLED', 'RESOURCE_EXHAUSTED', 'ENOTFOUND', 'ECONNRESET', 'ETIMEDOUT', 'TypeError', 'SyntaxError']) {
+            if (log.includes(code)) console.log(code)
+          }
+          JS
