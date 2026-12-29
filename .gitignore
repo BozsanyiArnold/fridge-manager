@@ -6,3 +6,5 @@ coverage/
 *.tsbuildinfo
 .neon
 .env.local
+.firebase/
+firebase-debug.log

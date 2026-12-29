@@ -38,7 +38,7 @@ it.each([
     expect(factory).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'AppModule' }),
     );
-    expect(listen).toHaveBeenCalledWith(expected);
+    expect(listen).toHaveBeenCalledWith(expected, '0.0.0.0');
     if (exists)
       expect(env.load).toHaveBeenCalledWith(
         expect.stringMatching(/\.env\.local$/),
