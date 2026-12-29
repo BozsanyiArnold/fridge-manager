@@ -50,8 +50,8 @@ jobs:
         run: |
           origin="$OVERRIDE"
           if [[ -z "$origin" ]]; then
-            origin=$(gcloud run services describe fridge-manager-api \
-              --region=europe-west3 --project=fridge-manager-backend \
+            origin=$(gcloud run services describe fridge-manager-backend \
+              --region=europe-west1 --project=fridge-manager-backend \
               --format='value(status.url)')
           fi
           validated=$(node .github/scripts/hosting.mjs origin "$origin")

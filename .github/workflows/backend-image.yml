@@ -88,3 +88,15 @@ jobs:
           docker tag fridge-api:ci "$IMAGE:$REVISION"
           docker push "$IMAGE:$REVISION"
           echo "Cloud Run image: \`$IMAGE:$REVISION\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Update the existing Cloud Run service
+        if: github.ref == 'refs/heads/main' && needs.build.outputs.revision == github.sha
+        env:
+          REVISION: ${{ needs.build.outputs.revision }}
+          IMAGE: europe-west3-docker.pkg.dev/fridge-manager-backend/fridge-manager/fridge-manager-backend
+        run: |
+          gcloud run services update fridge-manager-backend \
+            --project=fridge-manager-backend --region=europe-west1 \
+            --image="$IMAGE:$REVISION" \
+            --service-account=fridge-api-runtime@fridge-manager-backend.iam.gserviceaccount.com \
+            --update-secrets=DATABASE_URL=DATABASE_URL:1,JWT_SECRET=JWT_SECRET:1 \
+            --quiet

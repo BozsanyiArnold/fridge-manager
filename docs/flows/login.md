@@ -2,6 +2,8 @@
 
 ## Configuration
 
+Cloud Run loads DATABASE_URL and JWT_SECRET from pinned Secret Manager versions at instance startup. See [runtime setup and rotation](../../backend/README.md#cloud-run-runtime-secrets).
+
 Set DATABASE_URL and JWT_SECRET in the repository root .env.local or supply them to Nest through the environment. Generate a separate signing key per environment with `openssl rand -hex 48`. Keep it stable across API instances and restarts. A missing key or one shorter than 32 characters disables authentication with 503. Changing it invalidates issued tokens.
 
 Use http://localhost:5173 for local development. Set APP_ORIGIN to the exact browser origin when deploying and serve the frontend and API on the same origin or sibling HTTPS subdomains. For a separate API origin, set VITE_API_BASE_URL before building the frontend. See [proxy configuration](registration.md#registration-deployment) for client IP throttling.
