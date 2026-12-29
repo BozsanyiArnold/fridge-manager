@@ -1,5 +1,13 @@
 # AGENTS.md
 
+## Fridge Manager API
+
+- Use NestJS and TypeScript. Keep the public API under /api and align request and response behavior with docs/flows/.
+- Validate incoming data on the server. Keep passwords, tokens and connection strings out of logs and responses.
+- Use parameterized pg queries. Keep related writes atomic. Document SQL changes in db/ and provide migrations for existing databases when changing the schema.
+- Use Vitest and Supertest for HTTP behavior and isolated PGlite for SQL tests. Include duplicate requests and rollback cases for multi-table writes.
+- For session changes, preserve the seven-day inactivity deadline. Only authenticated user actions renew it. Background requests and automatic retries leave it unchanged.
+
 ## NestJS
 
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.

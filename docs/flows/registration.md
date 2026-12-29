@@ -4,8 +4,8 @@ A visitor creates an account with an email address and password, then signs in s
 
 ## From the landing page to sign-in
 
-1. At `/`, show a fridge illustration, the headline “What’s in your fridge?” and a short explanation of expiry tracking. Use a prominent Material UI **Sign up** button linking to `/register` and a secondary **Sign in** link. Stack the layout on narrow screens.
-2. On `/register`, use a React form with Material UI TextFields labelled **Email** and **Password**. Set autocomplete to `email` and `new-password`. Mask the password by default, provide an accessible visibility toggle and allow paste and password managers.
+1. At `/landing`, show a fridge illustration, the headline “What’s in your fridge?” and a short explanation of expiry tracking. Use a prominent Material UI **Sign up** button linking to `/signup` and a secondary **Sign in** link. Stack the layout on narrow screens.
+2. On `/signup`, use a React form with Material UI TextFields labelled **Email** and **Password**. Set autocomplete to `email` and `new-password`. Mask the password by default, provide an accessible visibility toggle and allow paste and password managers.
 3. Display password requirements before submission. Associate errors with their fields, focus the first invalid field and announce submission feedback. Disable **Create account** while the request is pending. Re-enable it on failure.
 4. After a successful response, clear the password and navigate to `/login` with the message “Account created. Sign in to continue.” Keep the email in memory for prefilling. Only successful login creates a session.
 
