@@ -5,23 +5,24 @@ import {
   Controller,
   ForbiddenException,
   Headers,
-  Injectable,
-  Logger,
   Post,
   ServiceUnavailableException,
   UseGuards,
-  type OnModuleDestroy,
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { dictionary } from '@zxcvbn-ts/language-common';
 import { hash, argon2id } from 'argon2';
-import { Pool } from 'pg';
+import { Accounts } from './accounts.js';
 import { z } from 'zod';
 
 const commonPasswords = new Set(dictionary['passwords-common']);
-const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email().max(254));
 
-export function registrationEmail(body: unknown) {
+export function authEmail(body: unknown) {
   return z.object({ email: emailSchema }).safeParse(body).data?.email;
 }
 
@@ -34,40 +35,6 @@ const registration = z.strictObject({
     );
   }),
 });
-
-@Injectable()
-export class Accounts implements OnModuleDestroy {
-  private readonly pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    connectionTimeoutMillis: 10000,
-  });
-
-  constructor() {
-    this.pool.on('error', () => {
-      Logger.error('Idle database connection lost', Accounts.name);
-    });
-  }
-
-  async create(email: string, passwordHash: string) {
-    // One statement commits both inserts together, even under concurrent signups.
-    if (!process.env.DATABASE_URL) throw new ServiceUnavailableException();
-    const result = await this.pool.query(
-      `WITH account AS (
-         INSERT INTO app_user (email, password_hash) VALUES ($1, $2)
-         ON CONFLICT (email) DO NOTHING RETURNING id
-       )
-       INSERT INTO metric (owner_id, label)
-       SELECT account.id, units.label FROM account
-       CROSS JOIN unnest(ARRAY['g','kg','mL','L','pieces']) AS units(label)`,
-      [email, passwordHash],
-    );
-    return result.rowCount !== 0;
-  }
-
-  async onModuleDestroy() {
-    await this.pool.end();
-  }
-}
 
 @Controller('api/auth')
 export class RegistrationController {

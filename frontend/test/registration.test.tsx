@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { useState } from 'react'
+import Login from '../src/components/Login/Login'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import Signup from '../src/components/Signup/Signup'
 import AuthForm from '../src/components/Shared/AuthForm'
 import App from '../src/App'
@@ -17,7 +19,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('mounts the landing page with two links to registration', async () => {
+it('mounts the landing page with links to signup and login', async () => {
+  send.mockResolvedValue(new Response(null, { status: 401 }))
   history.replaceState(null, '', '/')
   const root = document.createElement('div')
   root.id = 'root'
@@ -27,9 +30,13 @@ it('mounts the landing page with two links to registration', async () => {
     'What’s inyour fridge?',
   )
   const links = screen.getAllByRole('link', { name: /sign up/i })
-  expect(links).toHaveLength(2)
+  expect(links).toHaveLength(1)
   for (const link of links) expect(link).toHaveAttribute('href', '/signup')
   expect(location.pathname).toBe('/landing')
+  expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/login',
+  )
   root.remove()
 })
 
@@ -60,10 +67,23 @@ it('navigates between pages without reloading the header', async () => {
   expect(screen.getByRole('banner')).toBe(header)
 })
 
+function SignupFlow() {
+  const [email, setEmail] = useState('')
+  return (
+    <Routes>
+      <Route path="/signup" element={<Signup onCreated={setEmail} />} />
+      <Route
+        path="/login"
+        element={<Login createdEmail={email} clearEmail={() => setEmail('')} />}
+      />
+    </Routes>
+  )
+}
+
 function fill(password = ' A secret phrase! ') {
   render(
-    <MemoryRouter>
-      <Signup />
+    <MemoryRouter initialEntries={['/signup']}>
+      <SignupFlow />
     </MemoryRouter>,
   )
   const input = screen.getByLabelText(/^Password/)
@@ -116,9 +136,10 @@ it('submits once, normalizes email, preserves password and removes the form on c
   })
   pending.resolve(new Response(null, { status: 201 }))
   expect(await screen.findByRole('status')).toHaveTextContent(
-    'Account created!',
+    'Account created. Sign in to continue.',
   )
-  expect(input).toHaveValue('')
+  expect(screen.getByLabelText(/^Email/)).toHaveValue('alex@example.com')
+  expect(screen.getByLabelText(/^Password/)).toHaveValue('')
   expect(input).not.toBeInTheDocument()
 })
 
@@ -138,7 +159,7 @@ it.each([
   send.mockResolvedValueOnce(new Response(null, { status: 201 }))
   fireEvent.click(screen.getByText('Create account'))
   expect(await screen.findByRole('status')).toHaveTextContent(
-    'Account created!',
+    'Account created. Sign in to continue.',
   )
   expect(screen.queryByRole('alert')).toBeNull()
 })

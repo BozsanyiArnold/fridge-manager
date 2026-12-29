@@ -1,5 +1,4 @@
-import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import AuthForm, {
   type Credentials,
   type FieldErrors,
@@ -10,8 +9,12 @@ function validPassword(password: string) {
   return length >= 15 && length <= 128
 }
 
-export default function Signup() {
-  const [done, setDone] = useState(false)
+export default function Signup({
+  onCreated,
+}: {
+  onCreated: (email: string) => void
+}) {
+  const navigate = useNavigate()
 
   async function register(credentials: Credentials) {
     const response = await fetch('/api/auth/registration', {
@@ -20,7 +23,8 @@ export default function Signup() {
       body: JSON.stringify(credentials),
     })
     if (response.status === 201) {
-      setDone(true)
+      onCreated(credentials.email)
+      void navigate('/login', { replace: true })
     } else if (response.status === 409) {
       return 'This email is already registered.'
     } else if (response.status === 429) {
@@ -45,21 +49,18 @@ export default function Signup() {
   return (
     <section>
       <Link to="/landing">← Back to home</Link>
-      {done ? (
-        <h1 role="status">Account created!</h1>
-      ) : (
-        <>
-          <h1>Create an account</h1>
-          <AuthForm
-            submitLabel="Create account"
-            pendingLabel="Creating account…"
-            passwordAutocomplete="new-password"
-            passwordHint="Use 15–128 characters."
-            validatePassword={validPassword}
-            onSubmit={register}
-          />
-        </>
-      )}
+      <h1>Create an account</h1>
+      <AuthForm
+        submitLabel="Create account"
+        pendingLabel="Creating account…"
+        passwordAutocomplete="new-password"
+        passwordHint="Use 15–128 characters."
+        validatePassword={validPassword}
+        onSubmit={register}
+      />
+      <p>
+        Already registered? <Link to="/login">Sign in</Link>
+      </p>
     </section>
   )
 }

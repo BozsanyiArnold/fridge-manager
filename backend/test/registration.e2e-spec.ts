@@ -1,3 +1,5 @@
+import { JwtService } from '@nestjs/jwt';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { NestFactory } from '@nestjs/core';
@@ -27,7 +29,7 @@ vi.mock('pg', () => ({
     }
     async query(sql: string, values: string[]) {
       const result = await db.query(sql, values);
-      return { rowCount: result.affectedRows };
+      return { rowCount: result.affectedRows, rows: result.rows };
     }
     async end() {
       return;
@@ -46,6 +48,7 @@ beforeAll(async () => {
 }, 20000);
 
 beforeEach(async () => {
+  vi.stubEnv('JWT_SECRET', randomBytes(48).toString('hex'));
   await db.exec('DELETE FROM app_user');
   app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: false,
@@ -207,5 +210,153 @@ it('logs idle disconnects without exposing details and accepts another signup', 
     await register(credentials).expect(201);
   } finally {
     log.mockRestore();
+  }
+});
+
+const origin = 'https://app.example.org';
+function login(body: object = credentials) {
+  return request(app.getHttpServer())
+    .post('/api/auth/login')
+    .set('Origin', origin)
+    .send(body);
+}
+function restore(cookie: string) {
+  return request(app.getHttpServer()).get('/api/auth/me').set('Cookie', cookie);
+}
+function logout(cookie: string) {
+  return request(app.getHttpServer())
+    .post('/api/auth/logout')
+    .set('Cookie', cookie)
+    .set('Origin', origin);
+}
+async function signIn() {
+  await register(credentials).expect(201);
+  const response = await login({
+    ...credentials,
+    email: 'alex@example.com',
+  }).expect(200);
+  expect(response.body).toEqual({ email: 'alex@example.com' });
+  const header = String(response.headers['set-cookie']);
+  for (const flag of [
+    'HttpOnly',
+    'Secure',
+    'SameSite=Lax',
+    'Path=/',
+    'Expires=',
+  ])
+    expect(header).toContain(flag);
+  return header.split(';')[0];
+}
+
+it('restores without extending, renews explicit actions and revokes only the signed-out session', async () => {
+  const cookie = await signIn();
+  const second = await login().expect(200);
+  const other = String(second.headers['set-cookie']).split(';')[0];
+  await db.exec("UPDATE user_session SET expires_at=now()+interval '1 hour'");
+  const background = await restore(cookie).expect(200);
+  expect(background.body).toEqual({ email: 'alex@example.com' });
+  expect(background.headers['set-cookie']).toBeUndefined();
+  const remaining = async () =>
+    (
+      await db.query<{ hours: number }>(
+        'SELECT EXTRACT(epoch FROM expires_at-now())::float8 / 3600 AS hours FROM user_session ORDER BY hours',
+      )
+    ).rows;
+  expect((await remaining())[1].hours).toBeLessThanOrEqual(1);
+  const renewed = await restore(cookie).set('X-User-Activity', '1').expect(200);
+  expect(renewed.headers['set-cookie']).toBeDefined();
+  expect((await remaining())[1].hours).toBeCloseTo(168, 1);
+  await logout(cookie).set('Origin', 'https://foreign.example').expect(403);
+  const ended = await logout(cookie).expect(204);
+  expect(String(ended.headers['set-cookie'])).toContain('1970');
+  await restore(cookie).expect(401);
+  await restore(other).expect(200);
+});
+
+it('rejects missing, forged, and expired sessions even on explicit activity', async () => {
+  await request(app.getHttpServer()).get('/api/auth/me').expect(401);
+  const cookie = await signIn();
+  await restore(cookie + 'x').expect(401);
+  await restore(cookie).set('Origin', 'https://foreign.example').expect(403);
+  await db.exec('UPDATE user_session SET expires_at=now()');
+  await restore(cookie).set('X-User-Activity', '1').expect(401);
+});
+
+it('rejects expired JWTs even with live database rows', async () => {
+  const cookie = await signIn();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(Date.now() + 168 * 3600000);
+    await restore(cookie).expect(401);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('rejects unknown and incorrect credentials identically and blocks foreign origins', async () => {
+  await register(credentials).expect(201);
+  await login().set('Origin', 'https://foreign.example').expect(403);
+  await login({}).expect(401);
+  const wrong = await login({
+    ...credentials,
+    password: credentials.password.trim(),
+  }).expect(401);
+  const unknown = await login({
+    ...credentials,
+    email: 'unknown@example.org',
+  }).expect(401);
+  expect(wrong.body).toEqual(unknown.body);
+  expect((await db.query('SELECT id FROM user_session')).rows).toHaveLength(0);
+});
+
+it('fails closed without signing configuration or database access', async () => {
+  vi.stubEnv('JWT_SECRET', undefined);
+  await restore('a=b').expect(503);
+  vi.stubEnv('DATABASE_URL', undefined);
+  await login().expect(503);
+  vi.stubEnv('DATABASE_URL', 'postgres://test.invalid/test');
+});
+
+it('rejects sign-in with no origin and logout with no cookie', async () => {
+  await request(app.getHttpServer())
+    .post('/api/auth/login')
+    .send(credentials)
+    .expect(403);
+  await request(app.getHttpServer())
+    .post('/api/auth/logout')
+    .set('Origin', origin)
+    .expect(401);
+});
+
+it('rejects a validly signed token with missing session claims', async () => {
+  const jwt = app.get(JwtService);
+  const token = jwt.sign(
+    { sub: 'invalid' },
+    { secret: process.env.JWT_SECRET },
+  );
+  await restore('__Host-fridge=' + token).expect(401);
+});
+
+it('rejects sign-in when session creation returns no row', async () => {
+  await register(credentials).expect(201);
+  await db.exec(
+    'CREATE FUNCTION cancel_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$; CREATE TRIGGER cancel_insert BEFORE INSERT ON user_session FOR EACH ROW EXECUTE FUNCTION cancel_session()',
+  );
+  try {
+    await login().expect(401);
+  } finally {
+    await db.exec(
+      'DROP TRIGGER cancel_insert ON user_session; DROP FUNCTION cancel_session()',
+    );
+  }
+});
+
+it('returns a generic outage response when the user lookup fails', async () => {
+  await db.exec('ALTER TABLE app_user RENAME TO offline_user');
+  try {
+    const res = await login().expect(503);
+    expect(res.text).not.toContain('app_user');
+  } finally {
+    await db.exec('ALTER TABLE offline_user RENAME TO app_user');
   }
 });

@@ -10,6 +10,7 @@ type AuthFormProps = {
   submitLabel: string
   pendingLabel: string
   passwordAutocomplete: 'current-password' | 'new-password'
+  initialEmail?: string
   passwordHint?: string
   validatePassword?: (password: string) => boolean
   onSubmit: (credentials: Credentials) => Promise<string | FieldErrors | void>
@@ -19,6 +20,7 @@ export default function AuthForm({
   submitLabel,
   pendingLabel,
   passwordAutocomplete,
+  initialEmail,
   passwordHint,
   validatePassword,
   onSubmit,
@@ -77,6 +79,7 @@ export default function AuthForm({
         required
         label="Email"
         name="email"
+        defaultValue={initialEmail}
         type="email"
         autoComplete="email"
         error={!!fields.email}
