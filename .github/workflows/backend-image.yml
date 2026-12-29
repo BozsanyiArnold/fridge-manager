@@ -2,6 +2,12 @@ name: Backend container
 
 on:
   workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Backend source branch (run this workflow from main)
+        required: true
+        default: main
+        type: string
   pull_request:
     paths:
       - 'backend/**'
@@ -9,7 +15,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/backend-image.yml'
   push:
-    branches: [main, chore/infrastructure]
+    branches: [main]
     paths:
       - 'backend/**'
       - 'package.json'
@@ -21,15 +27,18 @@ permissions:
 
 jobs:
   build:
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          ref: ${{ inputs.source_branch && format('refs/heads/{0}', inputs.source_branch) || github.sha }}
+      - name: Record the checked-out revision
+        id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Build the Cloud Run image
         run: docker build --platform linux/amd64 --file backend/Dockerfile --tag fridge-api:ci .
       - name: Verify startup and port configuration
@@ -38,18 +47,44 @@ jobs:
           trap 'docker logs "$id" && docker rm -f "$id"' EXIT
           curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 http://127.0.0.1:19090/
 
+      - name: Save tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker save fridge-api:ci -o "$RUNNER_TEMP/backend.tar"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: backend-image
+          path: ${{ runner.temp }}/backend.tar
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: backend-image
+          path: ${{ runner.temp }}
+      - run: docker load -i "$RUNNER_TEMP/backend.tar"
       - name: Authenticate to Google Cloud
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/chore/infrastructure')
         uses: google-github-actions/auth@v3
         with:
           project_id: fridge-manager-backend
           workload_identity_provider: projects/225669670959/locations/global/workloadIdentityPools/fridge-github/providers/backend-image
       - name: Publish the tested image to Artifact Registry
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/chore/infrastructure')
         env:
+          REVISION: ${{ needs.build.outputs.revision }}
           IMAGE: europe-west3-docker.pkg.dev/fridge-manager-backend/fridge-manager/fridge-manager-backend
         run: |
           gcloud auth configure-docker europe-west3-docker.pkg.dev --quiet
-          docker tag fridge-api:ci "$IMAGE:$GITHUB_SHA"
-          docker push "$IMAGE:$GITHUB_SHA"
-          echo "Cloud Run image: \`$IMAGE:$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          docker tag fridge-api:ci "$IMAGE:$REVISION"
+          docker push "$IMAGE:$REVISION"
+          echo "Cloud Run image: \`$IMAGE:$REVISION\`" >> "$GITHUB_STEP_SUMMARY"
