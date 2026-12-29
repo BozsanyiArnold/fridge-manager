@@ -129,7 +129,20 @@ Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 
 The [Backend container workflow](../.github/workflows/backend-image.yml) builds the Linux AMD64 image on a GitHub-hosted runner for backend pull requests, relevant pushes to main and manual runs. The runner uses the repository root as the build context because npm workspaces share a lockfile. The Dockerfile-specific ignore file limits the context to manifests, build configuration and API source.
 
-The smoke test checks the root endpoint on a non-default port. Pull requests only build and test. Relevant pushes to main publish the tested image to `europe-west3-docker.pkg.dev/fridge-manager-backend/fridge-manager/fridge-manager-backend` tagged with the full source commit SHA. Copy the image URL from the workflow summary into Cloud Run. Publishing does not change a running service.
+The smoke test checks the root endpoint on a non-default port. Pull requests only build and test. Relevant pushes to main publish the tested image to `europe-west3-docker.pkg.dev/fridge-manager-backend/fridge-manager/fridge-manager-backend` tagged with the full source commit SHA.
+
+### Cloud Run runtime secrets
+
+When the tested revision matches the triggering main commit, the workflow updates the existing `fridge-manager-backend` service in `europe-west1` in project `fridge-manager-backend`. A manual build of a different revision only publishes an image. Run the workflow from main with source branch main to retry a deployment. Existing ingress, public access and unrelated settings stay under operator control.
+
+The service must exist before the workflow can update it. The image registry is in europe-west3 and the service runs in europe-west1. Use the published image, runtime identity `fridge-api-runtime@fridge-manager-backend.iam.gserviceaccount.com`, the exact browser origin in `APP_ORIGIN`, and the two Secret Manager references below. Use a separate production database or confirm the intended Neon database before opening access.
+
+| Runtime variable | Secret Manager version |
+| --- | --- |
+| DATABASE_URL | DATABASE_URL:1 |
+| JWT_SECRET | JWT_SECRET:1 |
+
+The runtime identity needs Secret Accessor on these two secrets. The workflow principal needs service account user on the runtime identity and Cloud Run service get/update on the named service, in addition to its image publishing rights. The runner passes references only. To rotate a secret, add a version in Google Cloud, update its pinned number in the workflow, and deploy. Keep the prior version enabled until old revisions are retired. Changing the signing key invalidates existing sessions.
 
 ### Independent branch builds
 
@@ -146,7 +159,7 @@ The build jobs have read-only checkout access. Separate publishing jobs use GitH
 
 Opening `/` always redirects to `/landing` without API traffic. Opening `/fridges` checks the existing session. Builds without an API origin use relative `/api` URLs. Local Vite proxies these requests to Nest. The static Firebase fallback serves HTML, so the landing page works without an API but authentication requires an API origin or proxy.
 
-1. The workflow reads the URL of `fridge-manager-api` in `fridge-manager-backend`, region `europe-west3`, before building. The frontend deployer needs `run.services.get` on this service. A missing service or failed lookup stops publishing. To override discovery, in GitHub Settings → Environments, select `preview` or `live` and add the environment variable `VITE_API_BASE_URL` (for example `https://api.example.com`, without `/api`). Both targets default to the same API. Set a dedicated staging override before testing writes in preview. Vite embeds this public value in the bundle. Keep secrets in the backend.
+1. The workflow reads the URL of `fridge-manager-backend` in `fridge-manager-backend`, region `europe-west1`, before building. The frontend deployer needs `run.services.get` on this service. A missing service or failed lookup stops publishing. To override discovery, in GitHub Settings → Environments, select `preview` or `live` and add the environment variable `VITE_API_BASE_URL` (for example `https://api.example.com`, without `/api`). Both targets default to the same API. Set a dedicated staging override before testing writes in preview. Vite embeds this public value in the bundle. Keep secrets in the backend.
 2. On the matching Cloud Run service, set `APP_ORIGIN` to the exact browser origin, for example `https://app.example.com`, without a trailing slash. The API allows credentialed requests only from that origin. Use separate services for different origins.
 3. Rebuild and publish the selected target after changing the value. Run from main with a source branch that includes the API client. The workflow tests the landing page in Chrome before publishing.
 
