@@ -133,9 +133,9 @@ The smoke test checks the root endpoint on a non-default port. Pull requests onl
 
 ### Cloud Run runtime secrets
 
-When the tested revision matches the triggering main commit, the workflow updates the existing `fridge-manager-backend` service in `europe-west1` in project `fridge-manager-backend`. A manual build of a different revision only publishes an image. Run the workflow from main with source branch main to retry a deployment. Existing ingress, public access and unrelated settings stay under operator control.
+When the tested revision matches the triggering main commit, the workflow updates the existing `fridge-manager-backend` service in `europe-west1` in project `fridge-manager-frontend`. A manual build of a different revision only publishes an image. Run the workflow from main with source branch main to retry a deployment. Existing ingress, public access and unrelated settings stay under operator control.
 
-The service must exist before the workflow can update it. The image registry is in europe-west3 and the service runs in europe-west1. Use the published image, runtime identity `fridge-api-runtime@fridge-manager-backend.iam.gserviceaccount.com`, the exact browser origin in `APP_ORIGIN`, and the two Secret Manager references below. Use a separate production database or confirm the intended Neon database before opening access.
+The service must exist before the workflow can update it. The image registry is in europe-west3 and the service runs in europe-west1. Use the published image, runtime identity `fridge-api-runtime@fridge-manager-frontend.iam.gserviceaccount.com`, the exact browser origin in `APP_ORIGIN`, and the two Secret Manager references below. Use a separate production database or confirm the intended Neon database before opening access.
 
 | Runtime variable | Secret Manager version |
 | --- | --- |
@@ -159,9 +159,9 @@ The build jobs have read-only checkout access. Separate publishing jobs use GitH
 
 Opening `/` always redirects to `/landing` without API traffic. Opening `/fridges` checks the existing session. Builds without an API origin use relative `/api` URLs. Local Vite proxies these requests to Nest. The static Firebase fallback serves HTML, so the landing page works without an API but authentication requires an API origin or proxy.
 
-1. The workflow reads the URL of `fridge-manager-backend` in `fridge-manager-backend`, region `europe-west1`, before building. The frontend deployer needs `run.services.get` on this service. A missing service or failed lookup stops publishing. To override discovery, in GitHub Settings → Environments, select `preview` or `live` and add the environment variable `VITE_API_BASE_URL` (for example `https://api.example.com`, without `/api`). Both targets default to the same API. Set a dedicated staging override before testing writes in preview. Vite embeds this public value in the bundle. Keep secrets in the backend.
-2. On the matching Cloud Run service, set `APP_ORIGIN` to the exact browser origin, for example `https://app.example.com`, without a trailing slash. The API allows credentialed requests only from that origin. Use separate services for different origins.
-3. Rebuild and publish the selected target after changing the value. Run from main with a source branch that includes the API client. The workflow tests the landing page in Chrome before publishing.
+Live builds use relative /api URLs. Firebase Hosting routes /api/** to fridge-manager-backend in europe-west1 in the Hosting project before the SPA rewrite. Set APP_ORIGIN to https://fridge-manager-frontend.web.app. The API uses the [only session cookie forwarded by Hosting](https://firebase.google.com/docs/hosting/manage-cache#using_cookies), `__session`. Deploy the service and check /api/auth/me through the Hosting origin before testing sign-in. Expect 401 JSON when signed out and 200 after sign-in and reload.
+
+Preview builds remove the production rewrite. Use the preview environment variable VITE_API_BASE_URL to point to a dedicated staging API. Without an override, URL discovery uses the separate backend project.
 
 Each preview run creates a different URL. A staging API override alone is insufficient. The workflow sends an OPTIONS request for registration using the published preview origin. A warning means the static preview is available but writes are unverified. Set `APP_ORIGIN` on the dedicated staging service to the exact preview origin printed in the job log (no trailing slash), then repeat this check against that same preview:
 
@@ -174,7 +174,7 @@ curl -i -X OPTIONS "$STAGING_API/api/auth/registration" \
 
 Before testing registration, require 2xx, the exact preview origin in Access-Control-Allow-Origin, credentials true, POST in allowed methods and Content-Type in allowed headers. Only one preview can match this staging service at a time. Never replace the live origin with a preview URL. For repeated tests use a stable staging frontend paired with its own API.
 
-The Secure, HttpOnly, SameSite=Lax cookie requires a same-site setup for login. Use sibling HTTPS domains for the frontend and API. A Firebase web.app preview calling a run.app service is cross-site, so a successful login response alone does not establish a usable session. Use a same-site staging host for session testing. A direct [Firebase rewrite only forwards __session](https://firebase.google.com/docs/hosting/manage-cache#using_cookies); keeping the existing __Host-fridge cookie requires a proxy that preserves it.
+Cross-site previews cannot reliably test SameSite=Lax sessions. Use the same-origin live route or an isolated staging host.
 
 Verify through the public host with a test account:
 

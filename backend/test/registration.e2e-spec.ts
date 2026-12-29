@@ -244,6 +244,8 @@ async function signIn() {
   }).expect(200);
   expect(response.body).toEqual({ email: 'alex@example.com' });
   const header = String(response.headers['set-cookie']);
+  expect(header).toMatch(/^__session=/);
+  expect(header).not.toContain('Domain=');
   for (const flag of [
     'HttpOnly',
     'Secure',
@@ -258,6 +260,7 @@ async function signIn() {
 it('restores without extending, renews explicit actions and revokes only the signed-out session', async () => {
   const cookie = await signIn();
   const second = await login().expect(200);
+  await restore(cookie.replace('__session=', '__Host-fridge=')).expect(401);
   const other = String(second.headers['set-cookie']).split(';')[0];
   await db.exec("UPDATE user_session SET expires_at=now()+interval '1 hour'");
   const background = await restore(cookie).expect(200);
@@ -275,6 +278,7 @@ it('restores without extending, renews explicit actions and revokes only the sig
   expect((await remaining())[1].hours).toBeCloseTo(168, 1);
   await logout(cookie).set('Origin', 'https://foreign.example').expect(403);
   const ended = await logout(cookie).expect(204);
+  expect(String(ended.headers['set-cookie'])).toMatch(/^__session=;/);
   expect(String(ended.headers['set-cookie'])).toContain('1970');
   await restore(cookie).expect(401);
   await restore(other).expect(200);
@@ -341,7 +345,7 @@ it('rejects a validly signed token with missing session claims', async () => {
     { sub: 'invalid' },
     { secret: process.env.JWT_SECRET },
   );
-  await restore('__Host-fridge=' + token).expect(401);
+  await restore('__session=' + token).expect(401);
 });
 
 it('rejects sign-in when session creation returns no row', async () => {
@@ -409,7 +413,7 @@ it('rejects a signed token pairing another account with a live session', async (
     secret: process.env.JWT_SECRET,
     expiresIn: 600,
   });
-  const mismatched = '__Host-fridge=' + token;
+  const mismatched = '__session=' + token;
   await restore(mismatched).expect(401);
   await restore(mismatched).set('X-User-Activity', '1').expect(401);
   await logout(mismatched).expect(401);
