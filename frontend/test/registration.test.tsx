@@ -1,0 +1,203 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import '@testing-library/jest-dom/vitest'
+import { MemoryRouter } from 'react-router-dom'
+import Signup from '../src/components/Signup/Signup'
+import AuthForm from '../src/components/Shared/AuthForm'
+import App from '../src/App'
+
+const send = vi.fn<typeof fetch>()
+beforeEach(() => {
+  history.replaceState(null, '', '/signup')
+  vi.stubGlobal('fetch', send.mockReset())
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+it('mounts the landing page with two links to registration', async () => {
+  history.replaceState(null, '', '/')
+  const root = document.createElement('div')
+  root.id = 'root'
+  document.body.append(root)
+  await import('../src/main')
+  expect(await screen.findByRole('heading')).toHaveTextContent(
+    'What’s inyour fridge?',
+  )
+  const links = screen.getAllByRole('link', { name: /sign up/i })
+  expect(links).toHaveLength(2)
+  for (const link of links) expect(link).toHaveAttribute('href', '/signup')
+  expect(location.pathname).toBe('/landing')
+  root.remove()
+})
+
+it.each(['/register', '/unknown/nested'])(
+  'redirects %s to the landing page',
+  async (path) => {
+    history.replaceState(null, '', path)
+    render(<App />)
+    await screen.findByRole('heading', { name: /fridge/i })
+    expect(location.pathname).toBe('/landing')
+  },
+)
+
+it('navigates between pages without reloading the header', async () => {
+  history.replaceState(null, '', '/landing')
+  render(<App />)
+  const header = screen.getByRole('banner')
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('link', { name: 'Sign up for free' }),
+  )
+  await screen.findByRole('heading', { name: 'Create an account' })
+  expect(location.pathname).toBe('/signup')
+  expect(screen.queryByRole('link', { name: 'Sign up' })).toBeNull()
+  await user.click(screen.getByText(/Back to home/))
+  await screen.findByRole('heading', { name: /fridge/i })
+  expect(location.pathname).toBe('/landing')
+  expect(screen.getByRole('banner')).toBe(header)
+})
+
+function fill(password = ' A secret phrase! ') {
+  render(
+    <MemoryRouter>
+      <Signup />
+    </MemoryRouter>,
+  )
+  const input = screen.getByLabelText(/^Password/)
+  fireEvent.change(screen.getByLabelText(/^Email/), {
+    target: { value: 'Alex@Example.com' },
+  })
+  fireEvent.change(input, { target: { value: password } })
+  return input
+}
+
+it('toggles visibility without submitting or changing the password', async () => {
+  const input = fill()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(input).toHaveAttribute('type', 'text')
+  await user.click(screen.getByRole('button', { name: 'Hide password' }))
+  expect(input).toHaveAttribute('type', 'password')
+  expect(input).toHaveValue(' A secret phrase! ')
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each([14, 129])(
+  'rejects %i Unicode characters and clears the error after editing',
+  (length) => {
+    const input = fill('🍏'.repeat(length))
+    fireEvent.click(screen.getByText('Create account'))
+    expect(input).toHaveFocus()
+    expect(input).toBeInvalid()
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '🍏'.repeat(15) } })
+    expect(input).toBeValid()
+  },
+)
+
+it('submits once, normalizes email, preserves password and removes the form on creation', async () => {
+  const pending = Promise.withResolvers<Response>()
+  send.mockReturnValueOnce(pending.promise)
+  const input = fill()
+  fireEvent.click(screen.getByText('Create account'))
+  expect(screen.getByText(/Creating account/)).toBeDisabled()
+  fireEvent.submit(input.closest('form')!)
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledWith('/api/auth/registration', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: 'alex@example.com',
+      password: ' A secret phrase! ',
+    }),
+  })
+  pending.resolve(new Response(null, { status: 201 }))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Account created!',
+  )
+  expect(input).toHaveValue('')
+  expect(input).not.toBeInTheDocument()
+})
+
+it.each([
+  [400, 'less common password'],
+  [409, 'already registered'],
+  [429, 'Too many attempts'],
+  [503, 'unavailable'],
+  [0, 'Check your connection'],
+] as const)('explains failure %i and allows retry', async (status, message) => {
+  if (status) send.mockResolvedValueOnce(new Response(null, { status }))
+  else send.mockRejectedValueOnce(new TypeError('offline'))
+  fill()
+  fireEvent.click(screen.getByText('Create account'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  expect(screen.getByText('Create account')).toBeEnabled()
+  send.mockResolvedValueOnce(new Response(null, { status: 201 }))
+  fireEvent.click(screen.getByText('Create account'))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Account created!',
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('supports login credentials without imposing signup password rules', async () => {
+  const login = vi.fn().mockResolvedValue('Invalid credentials')
+  render(
+    <AuthForm
+      submitLabel="Sign in"
+      pendingLabel="Signing in"
+      passwordAutocomplete="current-password"
+      onSubmit={login}
+    />,
+  )
+  const password = screen.getByLabelText(/^Password/)
+  expect(password).toHaveAttribute('autocomplete', 'current-password')
+  fireEvent.change(screen.getByLabelText(/^Email/), {
+    target: { value: 'alex@example.com' },
+  })
+  fireEvent.change(password, { target: { value: 'short' } })
+  fireEvent.click(screen.getByText('Sign in'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Invalid credentials',
+  )
+  expect(login).toHaveBeenCalledWith({
+    email: 'alex@example.com',
+    password: 'short',
+  })
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each(['Retry-After', 'Retry-After-email'])(
+  'shows the delay from %s',
+  async (header) => {
+    send.mockResolvedValueOnce(
+      new Response(null, { status: 429, headers: { [header]: '37' } }),
+    )
+    fill()
+    fireEvent.click(screen.getByText('Create account'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('37 seconds')
+  },
+)
+
+it.each([true, false])(
+  'focuses and describes the first rejected input (email invalid=%s)',
+  async (emailInvalid) => {
+    const fields = {
+      email: emailInvalid ? 'Invalid address' : undefined,
+      password: 'Choose another password',
+    }
+    send.mockResolvedValueOnce(Response.json({ fields }, { status: 400 }))
+    const password = fill()
+    const email = screen.getByLabelText(/^Email/)
+    fireEvent.click(screen.getByText('Create account'))
+    await screen.findByText(fields.password)
+    expect(emailInvalid ? email : password).toHaveFocus()
+    expect(password).toHaveAccessibleDescription(fields.password)
+    if (emailInvalid) expect(email).toHaveAccessibleDescription(fields.email)
+    fireEvent.change(password, { target: { value: 'A different password!' } })
+    expect(password).toBeValid()
+  },
+)
