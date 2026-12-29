@@ -3,34 +3,48 @@ import { Button, Alert } from '@mui/material'
 import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 
 export default function Fridges({ startup = false }: { startup?: boolean }) {
+  const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [signedOut, setSignedOut] = useState(false)
+  const [cookieRejected, setCookieRejected] = useState(!!state?.justSignedIn)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const navigate = useNavigate()
-  const { state } = useLocation()
 
   useEffect(() => {
-    let active = true
+    let latest = 0
     async function restore() {
+      const current = ++latest
+      setEmail('')
+      setError('')
       try {
         const response = await fetch('/api/auth/me', { cache: 'no-store' })
-        if (!active) return
+        if (current !== latest) return
         if (response.status === 401) {
           setSignedOut(true)
           return
         }
         if (!response.ok) throw new Error()
         const user = (await response.json()) as { email: string }
-        if (active) setEmail(user.email)
+        if (current === latest) {
+          setEmail(user.email)
+          setCookieRejected(false)
+        }
       } catch {
-        if (active)
+        if (current === latest)
           setError('Could not check your session. Please reload the page.')
       }
     }
+    function onReturn() {
+      if (document.visibilityState === 'visible') void restore()
+    }
     void restore()
+    window.addEventListener('focus', onReturn)
+    document.addEventListener('visibilitychange', onReturn)
     return () => {
-      active = false
+      latest++
+      window.removeEventListener('focus', onReturn)
+      document.removeEventListener('visibilitychange', onReturn)
     }
   }, [])
 
@@ -53,7 +67,7 @@ export default function Fridges({ startup = false }: { startup?: boolean }) {
     return (
       <Navigate
         to={startup ? '/landing' : '/login'}
-        state={{ cookieRejected: state?.justSignedIn }}
+        state={{ cookieRejected }}
         replace
       />
     )

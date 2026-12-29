@@ -26,23 +26,26 @@ const commonPasswords = new Set(dictionary['passwords-common']);
 //   "mail2.my-site.com" and reject "-site.com", "site-.com" and "my_site.com".
 // - Require a dot and at least two ASCII letters at the end. Accept "example.co.uk"
 //   and reject "localhost", "example.c" and "example.12".
-const emailPattern = /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9](?:[a-zA-Z0-9\x2d]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
-const passwordPattern = /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u;
-export const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(254).regex(emailPattern);
+const emailPattern =
+  /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9](?:[a-zA-Z0-9\x2d]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+const passwordPattern =
+  /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u;
+const normalizedEmail = z.string().trim().toLowerCase().max(254);
+
+// Login must accept identifiers issued before signup tightened domain checks.
+export const lookupEmail = normalizedEmail.pipe(z.email());
+const signupEmail = normalizedEmail.regex(emailPattern);
 
 export function authEmail(body: unknown) {
-  return z.object({ email: emailSchema }).safeParse(body).data?.email;
+  return z.object({ email: lookupEmail }).safeParse(body).data?.email;
 }
 
 const registration = z.strictObject({
-  email: emailSchema,
-  password: z.string().regex(passwordPattern).refine(
-    value => !commonPasswords.has(value.toLowerCase()),
-  ),
+  email: signupEmail,
+  password: z
+    .string()
+    .regex(passwordPattern)
+    .refine((value) => !commonPasswords.has(value.toLowerCase())),
 });
 
 @Controller('api/auth')

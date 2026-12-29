@@ -1,3 +1,4 @@
+import { usePageActive } from '../Shared/usePageActive'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthForm, {
   type Credentials,
@@ -13,6 +14,7 @@ export default function Signup({
   onCreated: (email: string) => void
 }) {
   const navigate = useNavigate()
+  const active = usePageActive()
 
   async function register(credentials: Credentials) {
     const response = await fetch('/api/auth/registration', {
@@ -20,6 +22,7 @@ export default function Signup({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),
     })
+    if (!active.current) return
     if (response.status === 201) {
       onCreated(credentials.email)
       void navigate('/login', { replace: true })

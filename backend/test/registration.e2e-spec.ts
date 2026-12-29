@@ -367,3 +367,96 @@ it('returns a generic outage response when the user lookup fails', async () => {
     await db.exec('ALTER TABLE offline_user RENAME TO app_user');
   }
 });
+
+it('throttles login by normalized email across IPs without locking out another account', async () => {
+  await register(credentials).expect(201);
+  for (let i = 0; i < 10; i++) {
+    await login({
+      email: i % 2 ? credentials.email : 'alex@example.com',
+      password: 'wrong',
+    })
+      .set('X-Forwarded-For', '192.0.2.' + (i + 1))
+      .expect(401);
+  }
+  const blocked = await login()
+    .set('X-Forwarded-For', '192.0.2.20')
+    .expect(429);
+  expect(Number(blocked.headers['retry-after-email'])).toBeGreaterThan(0);
+  expect(blocked.headers['set-cookie']).toBeUndefined();
+  expect((await db.query('SELECT id FROM user_session')).rows).toHaveLength(0);
+  await login({ ...credentials, email: 'other@example.com' })
+    .set('X-Forwarded-For', '192.0.2.20')
+    .expect(401);
+});
+
+it('limits login attempts across different addresses from the same IP', async () => {
+  for (let i = 0; i < 10; i++) {
+    await login({ email: 'visitor' + i + '@example.com', password: '' }).expect(
+      401,
+    );
+  }
+  const blocked = await login().expect(429);
+  expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+});
+
+it('rejects a signed token pairing another account with a live session', async () => {
+  const original = await signIn();
+  await register({ ...credentials, email: 'other@example.com' }).expect(201);
+  const { rows } = await db.query<{ sid: string; sub: string }>(
+    'SELECT s.id AS sid, u.id AS sub FROM user_session s JOIN app_user u ON u.id <> s.user_id',
+  );
+  const token = app.get(JwtService).sign(rows[0], {
+    secret: process.env.JWT_SECRET,
+    expiresIn: 600,
+  });
+  const mismatched = '__Host-fridge=' + token;
+  await restore(mismatched).expect(401);
+  await restore(mismatched).set('X-User-Activity', '1').expect(401);
+  await logout(mismatched).expect(401);
+  await restore(original).expect(200);
+});
+
+it('aligns the cookie and JWT expiration with the seven-day database deadline', async () => {
+  await register(credentials).expect(201);
+  const result = await login().expect(200);
+  expect(result.headers['cache-control']).toBe('no-store');
+  const cookie = String(result.headers['set-cookie']);
+  expect(cookie).not.toMatch(/Domain=/i);
+  const token = cookie.split(';')[0].split('=')[1];
+  const claims = app
+    .get(JwtService)
+    .verify<{ sub: string; sid: string; exp: number }>(token, {
+      secret: process.env.JWT_SECRET,
+      algorithms: ['HS256'],
+    });
+  const { rows } = await db.query<{
+    id: string;
+    user_id: string;
+    expires_at: Date;
+  }>('SELECT id, user_id, expires_at FROM user_session');
+  expect(rows).toHaveLength(1);
+  expect(claims.sub).toBe(rows[0].user_id);
+  expect(claims.sid).toBe(rows[0].id);
+  expect(claims.exp).toBe(Math.floor(rows[0].expires_at.getTime() / 1000));
+  expect(cookie).toContain('Expires=' + rows[0].expires_at.toUTCString());
+  expect((claims.exp - Date.now() / 1000) / 3600).toBeCloseTo(168, 1);
+});
+
+it('accepts a legacy address for login and throttles its normalized variants while keeping signup strict', async () => {
+  const legacy = 'alex@example-.com';
+  await register({ ...credentials, email: legacy }).expect(400);
+  await register(credentials).expect(201);
+  await db.query('UPDATE app_user SET email=$1', [legacy]);
+  const result = await login({ ...credentials, email: ' Alex@Example-.COM ' })
+    .set('X-Forwarded-For', '192.0.2.1')
+    .expect(200);
+  expect(result.body).toEqual({ email: legacy });
+  for (let i = 2; i <= 10; i++) {
+    await login({ email: legacy, password: '' })
+      .set('X-Forwarded-For', '192.0.2.' + i)
+      .expect(401);
+  }
+  await login({ ...credentials, email: legacy })
+    .set('X-Forwarded-For', '192.0.2.11')
+    .expect(429);
+});

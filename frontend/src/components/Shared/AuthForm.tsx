@@ -12,8 +12,12 @@ import { Eye, EyeOff } from 'lucide-react'
 //   "mail2.my-site.com" and reject "-site.com", "site-.com" and "my_site.com".
 // - Require a dot and at least two ASCII letters at the end. Accept "example.co.uk"
 //   and reject "localhost", "example.c" and "example.12".
-const emailPattern =
+const signupEmailPattern =
   /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9](?:[a-zA-Z0-9\x2d]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/
+
+// The previous signup validator allowed trailing hyphens in domain labels.
+const loginEmailPattern =
+  /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9][a-zA-Z0-9\x2d]*\.)+[a-zA-Z]{2,}$/
 
 const emailHint = 'Enter an email address such as alex@example.com.'
 
@@ -112,7 +116,7 @@ export default function AuthForm({
           label="Email"
           name="email"
           defaultValue={initialEmail}
-          type="email"
+          type={passwordAutocomplete === 'current-password' ? 'text' : 'email'}
           autoComplete="email"
           error={invalidEmail || !!fields.email}
           helperText={fields.email ?? emailHint}
@@ -122,7 +126,11 @@ export default function AuthForm({
           slotProps={{
             htmlInput: {
               readOnly: pending,
-              pattern: emailPattern.source,
+              inputMode: 'email',
+              pattern:
+                passwordAutocomplete === 'current-password'
+                  ? loginEmailPattern.source
+                  : signupEmailPattern.source,
 
               maxLength: 254,
               onInvalid: (event: FormEvent<HTMLInputElement>) => {

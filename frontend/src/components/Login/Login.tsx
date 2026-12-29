@@ -1,3 +1,4 @@
+import { usePageActive } from '../Shared/usePageActive'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import AuthForm, { type Credentials } from '../Shared/AuthForm'
@@ -15,6 +16,7 @@ export default function Login({
     if (createdEmail) clearEmail()
   }, [createdEmail, clearEmail])
   const navigate = useNavigate()
+  const active = usePageActive()
 
   async function login(credentials: Credentials) {
     const response = await fetch('/api/auth/login', {
@@ -22,6 +24,7 @@ export default function Login({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),
     })
+    if (!active.current) return
     if (response.status === 200) {
       void navigate('/fridges', {
         replace: true,

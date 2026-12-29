@@ -16,3 +16,7 @@ Open / to check the session. A visitor goes to /landing and a returning user goe
 - POST /api/auth/logout with the same browser origin deletes the current session and clears its cookie with 204. Other devices stay signed in. If the session has already expired, treat 401 as signed out. Keep the retry option on network failure.
 
 Test with the isolated database via `npm run test:cov`. For a manual check, sign in, reload /fridges, sign out and revisit /fridges. The last visit should redirect to /login.
+
+Sign-in and email throttling accept previously registered addresses using the original email format, including addresses such as `alex@example-.com`. New registrations still reject trailing domain hyphens. Leaving a pending login or signup page cancels its redirect and email handoff. The server may still finish the request.
+
+Returning to a visible tab checks the current account again without renewing the deadline. Hide the previous account and sign-out action until the latest check succeeds. Ignore older responses, including delayed authentication failures.

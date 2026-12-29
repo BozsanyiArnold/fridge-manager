@@ -21,10 +21,10 @@ import { parse } from 'cookie';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { Accounts } from './accounts.js';
-import { emailSchema } from './registration.controller.js';
+import { lookupEmail } from './registration.controller.js';
 
 const login = z.strictObject({
-  email: emailSchema,
+  email: lookupEmail,
   password: z.string().min(1).max(256),
 });
 const claims = z.object({ sub: z.uuid(), sid: z.uuid(), exp: z.number() });
