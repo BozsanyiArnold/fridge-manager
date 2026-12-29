@@ -5,69 +5,48 @@ import {
   Controller,
   ForbiddenException,
   Headers,
-  Injectable,
-  Logger,
   Post,
   ServiceUnavailableException,
   UseGuards,
-  type OnModuleDestroy,
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { dictionary } from '@zxcvbn-ts/language-common';
 import { hash, argon2id } from 'argon2';
-import { Pool } from 'pg';
+import { Accounts } from './accounts.js';
 import { z } from 'zod';
 
 const commonPasswords = new Set(dictionary['passwords-common']);
-const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+// Email format rules, in regex order. Keep the frontend and API in sync.
+// - ^ and $ match the entire address. Reject "Contact: alex@example.com".
+// - Before @, allow ASCII letters, digits, _, +, hyphen (\x2d) and apostrophe.
+//   Accept "o'neal_2+work" and "alex-smith". Reject "alex smith" and "alex'".
+// - Dots separate nonempty parts. Accept "a.b" and reject ".a", "a..b" and "a.".
+// - Require exactly one @. Reject "alex@@example.com" and "alex.example.com".
+// - Domain labels allow ASCII letters, digits and internal hyphens. Accept
+//   "mail2.my-site.com" and reject "-site.com", "site-.com" and "my_site.com".
+// - Require a dot and at least two ASCII letters at the end. Accept "example.co.uk"
+//   and reject "localhost", "example.c" and "example.12".
+const emailPattern =
+  /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9](?:[a-zA-Z0-9\x2d]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+const passwordPattern =
+  /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u;
+const normalizedEmail = z.string().trim().toLowerCase().max(254);
 
-export function registrationEmail(body: unknown) {
-  return z.object({ email: emailSchema }).safeParse(body).data?.email;
+// Login must accept identifiers issued before signup tightened domain checks.
+export const lookupEmail = normalizedEmail.pipe(z.email());
+const signupEmail = normalizedEmail.regex(emailPattern);
+
+export function authEmail(body: unknown) {
+  return z.object({ email: lookupEmail }).safeParse(body).data?.email;
 }
 
 const registration = z.strictObject({
-  email: emailSchema,
-  password: z.string().refine((value) => {
-    const length = Array.from(value).length;
-    return (
-      length >= 15 && length <= 128 && !commonPasswords.has(value.toLowerCase())
-    );
-  }),
+  email: signupEmail,
+  password: z
+    .string()
+    .regex(passwordPattern)
+    .refine((value) => !commonPasswords.has(value.toLowerCase())),
 });
-
-@Injectable()
-export class Accounts implements OnModuleDestroy {
-  private readonly pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    connectionTimeoutMillis: 10000,
-  });
-
-  constructor() {
-    this.pool.on('error', () => {
-      Logger.error('Idle database connection lost', Accounts.name);
-    });
-  }
-
-  async create(email: string, passwordHash: string) {
-    // One statement commits both inserts together, even under concurrent signups.
-    if (!process.env.DATABASE_URL) throw new ServiceUnavailableException();
-    const result = await this.pool.query(
-      `WITH account AS (
-         INSERT INTO app_user (email, password_hash) VALUES ($1, $2)
-         ON CONFLICT (email) DO NOTHING RETURNING id
-       )
-       INSERT INTO metric (owner_id, label)
-       SELECT account.id, units.label FROM account
-       CROSS JOIN unnest(ARRAY['g','kg','mL','L','pieces']) AS units(label)`,
-      [email, passwordHash],
-    );
-    return result.rowCount !== 0;
-  }
-
-  async onModuleDestroy() {
-    await this.pool.end();
-  }
-}
 
 @Controller('api/auth')
 export class RegistrationController {
@@ -91,7 +70,7 @@ export class RegistrationController {
           email: fields.email && 'Enter a valid email address.',
           password:
             fields.password &&
-            'Use 15–128 characters and avoid common passwords.',
+            'Use 15–128 characters with uppercase and lowercase letters, a number, and a special character. Avoid common passwords.',
         },
       });
     }

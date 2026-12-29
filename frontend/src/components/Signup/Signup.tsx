@@ -1,17 +1,20 @@
-import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { usePageActive } from '../Shared/usePageActive'
+import { Link, useNavigate } from 'react-router-dom'
 import AuthForm, {
   type Credentials,
   type FieldErrors,
 } from '../Shared/AuthForm'
 
-function validPassword(password: string) {
-  const length = Array.from(password).length
-  return length >= 15 && length <= 128
-}
+const passwordPattern =
+  /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u
 
-export default function Signup() {
-  const [done, setDone] = useState(false)
+export default function Signup({
+  onCreated,
+}: {
+  onCreated: (email: string) => void
+}) {
+  const navigate = useNavigate()
+  const active = usePageActive()
 
   async function register(credentials: Credentials) {
     const response = await fetch('/api/auth/registration', {
@@ -19,8 +22,10 @@ export default function Signup() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),
     })
+    if (!active.current) return
     if (response.status === 201) {
-      setDone(true)
+      onCreated(credentials.email)
+      void navigate('/login', { replace: true })
     } else if (response.status === 409) {
       return 'This email is already registered.'
     } else if (response.status === 429) {
@@ -45,21 +50,18 @@ export default function Signup() {
   return (
     <section>
       <Link to="/landing">← Back to home</Link>
-      {done ? (
-        <h1 role="status">Account created!</h1>
-      ) : (
-        <>
-          <h1>Create an account</h1>
-          <AuthForm
-            submitLabel="Create account"
-            pendingLabel="Creating account…"
-            passwordAutocomplete="new-password"
-            passwordHint="Use 15–128 characters."
-            validatePassword={validPassword}
-            onSubmit={register}
-          />
-        </>
-      )}
+      <h1>Create an account</h1>
+      <AuthForm
+        submitLabel="Create account"
+        pendingLabel="Creating account…"
+        passwordAutocomplete="new-password"
+        passwordHint="Use 15–128 characters with uppercase and lowercase letters, a number, and a special character."
+        passwordPattern={passwordPattern}
+        onSubmit={register}
+      />
+      <p>
+        Already registered? <Link to="/login">Sign in</Link>
+      </p>
     </section>
   )
 }

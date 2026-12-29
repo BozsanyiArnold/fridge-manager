@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { useState } from 'react'
+import Login from '../src/components/Login/Login'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import Signup from '../src/components/Signup/Signup'
 import AuthForm from '../src/components/Shared/AuthForm'
 import App from '../src/App'
@@ -17,7 +19,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('mounts the landing page with two links to registration', async () => {
+it('mounts the landing page with links to signup and login', async () => {
+  send.mockResolvedValue(new Response(null, { status: 401 }))
   history.replaceState(null, '', '/')
   const root = document.createElement('div')
   root.id = 'root'
@@ -27,9 +30,13 @@ it('mounts the landing page with two links to registration', async () => {
     'What’s inyour fridge?',
   )
   const links = screen.getAllByRole('link', { name: /sign up/i })
-  expect(links).toHaveLength(2)
+  expect(links).toHaveLength(1)
   for (const link of links) expect(link).toHaveAttribute('href', '/signup')
   expect(location.pathname).toBe('/landing')
+  expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/login',
+  )
   root.remove()
 })
 
@@ -60,10 +67,23 @@ it('navigates between pages without reloading the header', async () => {
   expect(screen.getByRole('banner')).toBe(header)
 })
 
-function fill(password = ' A secret phrase! ') {
+function SignupFlow() {
+  const [email, setEmail] = useState('')
+  return (
+    <Routes>
+      <Route path="/signup" element={<Signup onCreated={setEmail} />} />
+      <Route
+        path="/login"
+        element={<Login createdEmail={email} clearEmail={() => setEmail('')} />}
+      />
+    </Routes>
+  )
+}
+
+function fill(password = ' A secret phrase1! ') {
   render(
-    <MemoryRouter>
-      <Signup />
+    <MemoryRouter initialEntries={['/signup']}>
+      <SignupFlow />
     </MemoryRouter>,
   )
   const input = screen.getByLabelText(/^Password/)
@@ -81,19 +101,19 @@ it('toggles visibility without submitting or changing the password', async () =>
   expect(input).toHaveAttribute('type', 'text')
   await user.click(screen.getByRole('button', { name: 'Hide password' }))
   expect(input).toHaveAttribute('type', 'password')
-  expect(input).toHaveValue(' A secret phrase! ')
+  expect(input).toHaveValue(' A secret phrase1! ')
   expect(send).not.toHaveBeenCalled()
 })
 
 it.each([14, 129])(
   'rejects %i Unicode characters and clears the error after editing',
   (length) => {
-    const input = fill('🍏'.repeat(length))
+    const input = fill('Aa1!' + '🍏'.repeat(length - 4))
     fireEvent.click(screen.getByText('Create account'))
     expect(input).toHaveFocus()
     expect(input).toBeInvalid()
     expect(send).not.toHaveBeenCalled()
-    fireEvent.change(input, { target: { value: '🍏'.repeat(15) } })
+    fireEvent.change(input, { target: { value: 'Aa1!' + '🍏'.repeat(11) } })
     expect(input).toBeValid()
   },
 )
@@ -111,14 +131,15 @@ it('submits once, normalizes email, preserves password and removes the form on c
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email: 'alex@example.com',
-      password: ' A secret phrase! ',
+      password: ' A secret phrase1! ',
     }),
   })
   pending.resolve(new Response(null, { status: 201 }))
   expect(await screen.findByRole('status')).toHaveTextContent(
-    'Account created!',
+    'Account created. Sign in to continue.',
   )
-  expect(input).toHaveValue('')
+  expect(screen.getByLabelText(/^Email/)).toHaveValue('alex@example.com')
+  expect(screen.getByLabelText(/^Password/)).toHaveValue('')
   expect(input).not.toBeInTheDocument()
 })
 
@@ -138,7 +159,7 @@ it.each([
   send.mockResolvedValueOnce(new Response(null, { status: 201 }))
   fireEvent.click(screen.getByText('Create account'))
   expect(await screen.findByRole('status')).toHaveTextContent(
-    'Account created!',
+    'Account created. Sign in to continue.',
   )
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -197,7 +218,43 @@ it.each([true, false])(
     expect(emailInvalid ? email : password).toHaveFocus()
     expect(password).toHaveAccessibleDescription(fields.password)
     if (emailInvalid) expect(email).toHaveAccessibleDescription(fields.email)
-    fireEvent.change(password, { target: { value: 'A different password!' } })
+    fireEvent.change(password, { target: { value: 'A different password1!' } })
     expect(password).toBeValid()
   },
 )
+
+it.each([
+  'lowercase only 1!',
+  'UPPERCASE ONLY 1!',
+  'No digits at all!',
+  'Only letters and 123',
+])('blocks signup with a missing password category: %s', (password) => {
+  const input = fill(password)
+  fireEvent.click(screen.getByText('Create account'))
+  expect(input).toBeInvalid()
+  expect(input).toHaveFocus()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each([
+  'invalid',
+  'alex@localhost',
+  'alex..smith@example.com',
+  'alex@example-.com',
+])('blocks malformed address %s before submitting credentials', (value) => {
+  fill()
+  const email = screen.getByLabelText(/^Email/)
+  fireEvent.change(email, { target: { value } })
+  fireEvent.click(screen.getByText('Create account'))
+  expect(email).toBeInvalid()
+  expect(send).not.toHaveBeenCalled()
+  expect(email).toHaveFocus()
+  const tooltip = screen.getByRole('tooltip')
+  expect(tooltip).toHaveTextContent('Please enter a valid email')
+  expect(screen.getByText('Example: alex@example.com')).toHaveStyle({
+    display: 'block',
+    fontSize: '13px',
+  })
+  fireEvent.input(email, { target: { value: 'alex@example.com' } })
+  expect(email).toBeValid()
+})

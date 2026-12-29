@@ -1,6 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Alert, Button, IconButton, TextField } from '@mui/material'
+import { Alert, Button, IconButton, TextField, Tooltip } from '@mui/material'
 import { Eye, EyeOff } from 'lucide-react'
+
+// Email format rules, in regex order. Keep the frontend and API in sync.
+// - ^ and $ match the entire address. Reject "Contact: alex@example.com".
+// - Before @, allow ASCII letters, digits, _, +, hyphen (\x2d) and apostrophe.
+//   Accept "o'neal_2+work" and "alex-smith". Reject "alex smith" and "alex'".
+// - Dots separate nonempty parts. Accept "a.b" and reject ".a", "a..b" and "a.".
+// - Require exactly one @. Reject "alex@@example.com" and "alex.example.com".
+// - Domain labels allow ASCII letters, digits and internal hyphens. Accept
+//   "mail2.my-site.com" and reject "-site.com", "site-.com" and "my_site.com".
+// - Require a dot and at least two ASCII letters at the end. Accept "example.co.uk"
+//   and reject "localhost", "example.c" and "example.12".
+const signupEmailPattern =
+  /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9](?:[a-zA-Z0-9\x2d]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/
+
+// The previous signup validator allowed trailing hyphens in domain labels.
+const loginEmailPattern =
+  /^(?:[a-zA-Z0-9_'+\x2d]+\.)*[a-zA-Z0-9_'+\x2d]*[a-zA-Z0-9_+\x2d]@(?:[a-zA-Z0-9][a-zA-Z0-9\x2d]*\.)+[a-zA-Z]{2,}$/
+
+const emailHint = 'Enter an email address such as alex@example.com.'
 
 export type Credentials = { email: string; password: string }
 
@@ -10,8 +29,9 @@ type AuthFormProps = {
   submitLabel: string
   pendingLabel: string
   passwordAutocomplete: 'current-password' | 'new-password'
+  initialEmail?: string
   passwordHint?: string
-  validatePassword?: (password: string) => boolean
+  passwordPattern?: RegExp
   onSubmit: (credentials: Credentials) => Promise<string | FieldErrors | void>
 }
 
@@ -19,14 +39,16 @@ export default function AuthForm({
   submitLabel,
   pendingLabel,
   passwordAutocomplete,
+  initialEmail,
   passwordHint,
-  validatePassword,
+  passwordPattern,
   onSubmit,
 }: AuthFormProps) {
   const [visible, setVisible] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [fields, setFields] = useState<FieldErrors>({})
+  const [invalidEmail, setInvalidEmail] = useState(false)
   const [invalidPassword, setInvalidPassword] = useState(false)
 
   const focusTarget = useRef<HTMLInputElement | null>(null)
@@ -49,7 +71,7 @@ export default function AuthForm({
     const password = passwordInput.value
     setError('')
     setFields({})
-    if (validatePassword && !validatePassword(password)) {
+    if (passwordPattern && !passwordPattern.test(password)) {
       setInvalidPassword(true)
       passwordInput.focus()
       return
@@ -73,19 +95,60 @@ export default function AuthForm({
 
   return (
     <form onSubmit={submit}>
-      <TextField
-        required
-        label="Email"
-        name="email"
-        type="email"
-        autoComplete="email"
-        error={!!fields.email}
-        helperText={fields.email}
-        onChange={() => {
-          if (fields.email) setFields({ ...fields, email: undefined })
-        }}
-        slotProps={{ htmlInput: { readOnly: pending } }}
-      />
+      <Tooltip
+        arrow
+        describeChild
+        placement="bottom"
+        open={invalidEmail}
+        onClose={() => setInvalidEmail(false)}
+        slotProps={{ tooltip: { sx: { fontSize: 15, padding: '8px 12px' } } }}
+        title={
+          <div role="alert">
+            Please enter a valid email
+            <small style={{ display: 'block', fontSize: 13 }}>
+              Example: alex@example.com
+            </small>
+          </div>
+        }
+      >
+        <TextField
+          required
+          label="Email"
+          name="email"
+          defaultValue={initialEmail}
+          type={passwordAutocomplete === 'current-password' ? 'text' : 'email'}
+          autoComplete="email"
+          error={invalidEmail || !!fields.email}
+          helperText={fields.email ?? emailHint}
+          onChange={() => {
+            if (fields.email) setFields({ ...fields, email: undefined })
+          }}
+          slotProps={{
+            htmlInput: {
+              readOnly: pending,
+              inputMode: 'email',
+              pattern:
+                passwordAutocomplete === 'current-password'
+                  ? loginEmailPattern.source
+                  : signupEmailPattern.source,
+
+              maxLength: 254,
+              onInvalid: (event: FormEvent<HTMLInputElement>) => {
+                const input = event.currentTarget
+                if (
+                  input.validity.typeMismatch ||
+                  input.validity.patternMismatch
+                ) {
+                  event.preventDefault()
+                  input.focus()
+                  setInvalidEmail(true)
+                }
+              },
+              onInput: () => setInvalidEmail(false),
+            },
+          }}
+        />
+      </Tooltip>
       <TextField
         required
         label="Password"
@@ -99,7 +162,17 @@ export default function AuthForm({
         }}
         helperText={fields.password ?? passwordHint}
         slotProps={{
-          htmlInput: { readOnly: pending },
+          htmlInput: {
+            readOnly: pending,
+            pattern: passwordPattern?.source,
+            title: passwordHint,
+            onInvalid: (event: FormEvent<HTMLInputElement>) => {
+              if (event.currentTarget.validity.patternMismatch) {
+                setInvalidPassword(true)
+                event.currentTarget.focus()
+              }
+            },
+          },
           input: {
             endAdornment: (
               <IconButton

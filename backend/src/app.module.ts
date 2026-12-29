@@ -1,8 +1,10 @@
+import { Accounts } from './accounts.js';
+import { LoginController, Sessions } from './login.controller.js';
+import { JwtService } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import {
-  Accounts,
   RegistrationController,
-  registrationEmail,
+  authEmail,
 } from './registration.controller.js';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
@@ -17,14 +19,14 @@ import { AppService } from './app.service.js';
         ttl: 60000,
         limit: 10,
         skipIf: (context) =>
-          !registrationEmail(
+          !authEmail(
             context.switchToHttp().getRequest<{ body: unknown }>().body,
           ),
-        getTracker: (request) => registrationEmail(request.body)!,
+        getTracker: (request) => authEmail(request.body)!,
       },
     ]),
   ],
-  controllers: [AppController, RegistrationController],
-  providers: [AppService, Accounts],
+  controllers: [AppController, RegistrationController, LoginController],
+  providers: [AppService, Accounts, Sessions, JwtService],
 })
 export class AppModule {}
