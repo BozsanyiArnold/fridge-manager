@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { usePageActive } from '../Shared/usePageActive'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
@@ -19,7 +20,7 @@ export default function Login({
   const active = usePageActive()
 
   async function login(credentials: Credentials) {
-    const response = await fetch('/api/auth/login', {
+    const response = await apiFetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),

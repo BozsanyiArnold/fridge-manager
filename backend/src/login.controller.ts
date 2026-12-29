@@ -1,3 +1,4 @@
+import { appOrigin } from './http.js';
 import { randomBytes } from 'node:crypto';
 import {
   Body,
@@ -38,8 +39,7 @@ const options = {
 type Session = { id: string; user_id: string; expires_at: Date };
 
 function checkOrigin(origin?: string) {
-  if (origin !== (process.env.APP_ORIGIN ?? 'http://localhost:5173'))
-    throw new ForbiddenException();
+  if (origin !== appOrigin()) throw new ForbiddenException();
 }
 
 @Injectable()

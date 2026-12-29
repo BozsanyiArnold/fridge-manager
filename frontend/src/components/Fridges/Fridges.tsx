@@ -1,8 +1,9 @@
+import { apiFetch } from '../../api'
 import { useEffect, useState } from 'react'
 import { Button, Alert } from '@mui/material'
 import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 
-export default function Fridges({ startup = false }: { startup?: boolean }) {
+export default function Fridges() {
   const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [signedOut, setSignedOut] = useState(false)
@@ -18,7 +19,7 @@ export default function Fridges({ startup = false }: { startup?: boolean }) {
       setEmail('')
       setError('')
       try {
-        const response = await fetch('/api/auth/me', { cache: 'no-store' })
+        const response = await apiFetch('/api/auth/me', { cache: 'no-store' })
         if (current !== latest) return
         if (response.status === 401) {
           setSignedOut(true)
@@ -51,7 +52,7 @@ export default function Fridges({ startup = false }: { startup?: boolean }) {
   async function logout() {
     setPending(true)
     try {
-      const response = await fetch('/api/auth/logout', { method: 'POST' })
+      const response = await apiFetch('/api/auth/logout', { method: 'POST' })
       if (response.ok || response.status === 401) {
         void navigate('/landing', { replace: true })
         return
@@ -64,14 +65,7 @@ export default function Fridges({ startup = false }: { startup?: boolean }) {
   }
 
   if (signedOut)
-    return (
-      <Navigate
-        to={startup ? '/landing' : '/login'}
-        state={{ cookieRejected }}
-        replace
-      />
-    )
-  if (startup && email) return <Navigate to="/fridges" replace />
+    return <Navigate to="/login" state={{ cookieRejected }} replace />
   return (
     <section className="account">
       {error && <Alert severity="error">{error}</Alert>}

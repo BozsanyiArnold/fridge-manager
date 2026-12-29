@@ -460,3 +460,29 @@ it('accepts a legacy address for login and throttles its normalized variants whi
     .set('X-Forwarded-For', '192.0.2.11')
     .expect(429);
 });
+
+it('allows credentialed preflight and exposes retry timing to the configured frontend', async () => {
+  const preflight = await request(app.getHttpServer())
+    .options('/api/auth/login')
+    .set('Origin', origin)
+    .set('Access-Control-Request-Method', 'POST')
+    .set('Access-Control-Request-Headers', 'content-type,x-user-activity')
+    .expect(204);
+  expect(preflight.headers['access-control-allow-origin']).toBe(origin);
+  expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+  expect(preflight.headers['access-control-allow-headers']).toMatch(
+    /X-User-Activity/i,
+  );
+  const response = await login({}).expect(401);
+  expect(response.headers['access-control-allow-origin']).toBe(origin);
+  expect(response.headers['access-control-expose-headers']).toContain(
+    'Retry-After-email',
+  );
+});
+
+it('does not allow another origin to read the session', async () => {
+  const response = await restore(await signIn())
+    .set('Origin', 'https://other.example.com')
+    .expect(403);
+  expect(response.headers['access-control-allow-origin']).toBeUndefined();
+});

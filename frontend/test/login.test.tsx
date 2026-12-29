@@ -33,6 +33,7 @@ it('signs in with exact credentials, loads the account without renewal and signs
   expect(await screen.findByText('alex@example.com')).toBeInTheDocument()
   expect(location.pathname).toBe('/fridges')
   expect(send).toHaveBeenNthCalledWith(1, '/api/auth/login', {
+    credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -40,11 +41,17 @@ it('signs in with exact credentials, loads the account without renewal and signs
       password: ' My long test phrase1! ',
     }),
   })
-  expect(send).toHaveBeenNthCalledWith(2, '/api/auth/me', { cache: 'no-store' })
+  expect(send).toHaveBeenNthCalledWith(2, '/api/auth/me', {
+    cache: 'no-store',
+    credentials: 'include',
+  })
   fireEvent.click(screen.getByText('Sign out'))
   await screen.findByRole('heading', { name: /fridge/i })
   expect(location.pathname).toBe('/landing')
-  expect(send).toHaveBeenLastCalledWith('/api/auth/logout', { method: 'POST' })
+  expect(send).toHaveBeenLastCalledWith('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+  })
 })
 
 it.each([
@@ -67,8 +74,8 @@ it('takes an expired session to sign-in', async () => {
   expect(location.pathname).toBe('/login')
 })
 
-it('restores a returning visitor and allows retrying logout after a failure', async () => {
-  history.replaceState(null, '', '/')
+it('restores a visitor on /fridges and allows retrying logout after a failure', async () => {
+  history.replaceState(null, '', '/fridges')
   send.mockResolvedValue(Response.json({ email: 'alex@example.com' }))
   render(<App />)
   await screen.findByText('alex@example.com')
@@ -201,7 +208,10 @@ it('checks the live session on focus without renewing and hides stale actions wh
   await screen.findByText('first@example.com')
   fireEvent.focus(window)
   expect(screen.queryByText('Sign out')).toBeNull()
-  expect(send).toHaveBeenLastCalledWith('/api/auth/me', { cache: 'no-store' })
+  expect(send).toHaveBeenLastCalledWith('/api/auth/me', {
+    cache: 'no-store',
+    credentials: 'include',
+  })
   pending.resolve(new Response(null, { status: 401 }))
   await screen.findByLabelText(/^Email/)
   expect(location.pathname).toBe('/login')

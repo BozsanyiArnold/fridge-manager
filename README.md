@@ -47,7 +47,9 @@ Use the calendar date on the user's device. The warning starts **four days befor
 
 ```mermaid
 flowchart TD
-    Open[Open app] --> Session{Valid session?}
+    Open[Open app at /] --> Landing[Landing page]
+    Landing --> Login
+    Protected[Open /fridges] --> Session{Valid session?}
     Session -->|Yes| Fridges[My fridges]
     Session -->|No| Login[Sign in]
     Register[Register] --> Login
@@ -85,7 +87,7 @@ flowchart TD
 
 ## Technical design
 
-Angular provides the mobile-first interface. NestJS exposes a JSON API under `/api`, authenticates requests, and enforces fridge and metric ownership. PostgreSQL stores the inventory, personal metrics, and authentication records. Serve Angular and the API on the same origin so the browser can use a session cookie.
+React provides the mobile-first interface. NestJS exposes a JSON API under `/api`, authenticates requests, and enforces fridge and metric ownership. PostgreSQL stores the inventory, personal metrics, and authentication records. Serve React and the API on the same origin or on sibling HTTPS subdomains. See [Hosting configuration](backend/README.md#backend-container-for-cloud-run).
 
 ```mermaid
 erDiagram

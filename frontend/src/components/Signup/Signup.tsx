@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { usePageActive } from '../Shared/usePageActive'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthForm, {
@@ -17,7 +18,7 @@ export default function Signup({
   const active = usePageActive()
 
   async function register(credentials: Credentials) {
-    const response = await fetch('/api/auth/registration', {
+    const response = await apiFetch('/api/auth/registration', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),

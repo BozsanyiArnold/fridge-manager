@@ -11,7 +11,7 @@ A visitor creates an account with an email address and password, then signs in s
 
 ## Request and validation
 
-Send one same-origin HTTPS request to `POST /api/auth/registration` with `Content-Type: application/json`. Use a Vite proxy to NestJS during development. HTTPS protects the password in transit. Send it directly in the JSON body and hash it in NestJS. Keep credentials out of URLs, browser storage, logs, traces and analytics. Only NestJS holds the Neon connection string.
+Send one HTTPS request from the configured frontend origin to `POST /api/auth/registration` with `Content-Type: application/json`. Use a Vite proxy to NestJS during development. HTTPS protects the password in transit. Send it directly in the JSON body and hash it in NestJS. Keep credentials out of URLs, browser storage, logs, traces and analytics. Only NestJS holds the Neon connection string.
 
 ```json
 {
