@@ -56,3 +56,9 @@ Use one database connection and parameterized queries for the entire transaction
 - Complete the flow by keyboard at 320 CSS pixels wide. Verify that sign-in starts the seven-day session and background requests leave its deadline unchanged.
 
 Security references include the [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+## Registration deployment
+
+The API allows ten attempts per minute per client IP and separately per normalized valid email. Counters live in each API process. The IP limit returns `Retry-After` in seconds and the named email limit returns `Retry-After-email`. A validation failure can include `fields.email` and `fields.password` as display strings.
+
+Vite forwards the client address. For local development with a loopback-only proxy, set `TRUSTED_PROXIES=loopback` in the root `.env.local` and restart Nest. In deployment, set this to a comma-separated list of trusted proxy IPs or CIDRs only. Ensure the proxy appends or overwrites the forwarded address. Leave it unset for direct connections.

@@ -6,20 +6,27 @@ import {
   ForbiddenException,
   Headers,
   Injectable,
+  Logger,
   Post,
   ServiceUnavailableException,
   UseGuards,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { dictionary } from '@zxcvbn-ts/language-common';
 import { hash, argon2id } from 'argon2';
 import { Pool } from 'pg';
 import { z } from 'zod';
 
 const commonPasswords = new Set(dictionary['passwords-common']);
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+export function registrationEmail(body: unknown) {
+  return z.object({ email: emailSchema }).safeParse(body).data?.email;
+}
+
 const registration = z.strictObject({
-  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  email: emailSchema,
   password: z.string().refine((value) => {
     const length = Array.from(value).length;
     return (
@@ -34,6 +41,12 @@ export class Accounts implements OnModuleDestroy {
     connectionString: process.env.DATABASE_URL,
     connectionTimeoutMillis: 10000,
   });
+
+  constructor() {
+    this.pool.on('error', () => {
+      Logger.error('Idle database connection lost', Accounts.name);
+    });
+  }
 
   async create(email: string, passwordHash: string) {
     // One statement commits both inserts together, even under concurrent signups.
@@ -62,7 +75,6 @@ export class RegistrationController {
 
   @Post('registration')
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async register(@Body() body: unknown, @Headers('origin') origin?: string) {
     if (
       origin &&
@@ -71,8 +83,18 @@ export class RegistrationController {
       throw new ForbiddenException();
     }
     const input = registration.safeParse(body);
-    if (!input.success)
-      throw new BadRequestException('Invalid email or password');
+    if (!input.success) {
+      const fields = z.flattenError(input.error).fieldErrors;
+      throw new BadRequestException({
+        message: 'Invalid registration details',
+        fields: {
+          email: fields.email && 'Enter a valid email address.',
+          password:
+            fields.password &&
+            'Use 15–128 characters and avoid common passwords.',
+        },
+      });
+    }
     const { email, password } = input.data;
     const digest = await hash(password, {
       type: argon2id,

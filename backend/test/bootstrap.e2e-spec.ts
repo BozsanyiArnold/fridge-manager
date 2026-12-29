@@ -29,9 +29,11 @@ it.each([
     const listen = vi.fn();
     const factory = vi
       .spyOn(NestFactory, 'create')
-      .mockResolvedValue({ listen } as unknown as Awaited<
-        ReturnType<typeof NestFactory.create>
-      >);
+      .mockResolvedValue({
+        listen,
+        useBodyParser: vi.fn(),
+        set: vi.fn(),
+      } as unknown as Awaited<ReturnType<typeof NestFactory.create>>);
     await import('../src/main.js');
     expect(factory).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'AppModule' }),

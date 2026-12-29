@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
-import AuthForm, { type Credentials } from '../Shared/AuthForm'
+import AuthForm, {
+  type Credentials,
+  type FieldErrors,
+} from '../Shared/AuthForm'
 
 function validPassword(password: string) {
   const length = Array.from(password).length
@@ -21,8 +24,18 @@ export default function Signup() {
     } else if (response.status === 409) {
       return 'This email is already registered.'
     } else if (response.status === 429) {
-      return 'Too many attempts. Please try again later.'
+      const delay =
+        response.headers.get('Retry-After') ??
+        response.headers.get('Retry-After-email')
+      return delay && /^\d+$/.test(delay)
+        ? 'Too many attempts. Try again in ' + delay + ' seconds.'
+        : 'Too many attempts. Please try again later.'
     } else if (response.status === 400) {
+      const body = (await response.json().catch(() => null)) as {
+        fields?: FieldErrors
+      } | null
+      const fields = body?.fields
+      if (fields?.email || fields?.password) return fields
       return 'Check your email and try a less common password.'
     } else {
       return 'Registration is unavailable. Please try again later.'

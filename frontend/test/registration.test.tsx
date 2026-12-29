@@ -169,3 +169,35 @@ it('supports login credentials without imposing signup password rules', async ()
   })
   expect(send).not.toHaveBeenCalled()
 })
+
+it.each(['Retry-After', 'Retry-After-email'])(
+  'shows the delay from %s',
+  async (header) => {
+    send.mockResolvedValueOnce(
+      new Response(null, { status: 429, headers: { [header]: '37' } }),
+    )
+    fill()
+    fireEvent.click(screen.getByText('Create account'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('37 seconds')
+  },
+)
+
+it.each([true, false])(
+  'focuses and describes the first rejected input (email invalid=%s)',
+  async (emailInvalid) => {
+    const fields = {
+      email: emailInvalid ? 'Invalid address' : undefined,
+      password: 'Choose another password',
+    }
+    send.mockResolvedValueOnce(Response.json({ fields }, { status: 400 }))
+    const password = fill()
+    const email = screen.getByLabelText(/^Email/)
+    fireEvent.click(screen.getByText('Create account'))
+    await screen.findByText(fields.password)
+    expect(emailInvalid ? email : password).toHaveFocus()
+    expect(password).toHaveAccessibleDescription(fields.password)
+    if (emailInvalid) expect(email).toHaveAccessibleDescription(fields.email)
+    fireEvent.change(password, { target: { value: 'A different password!' } })
+    expect(password).toBeValid()
+  },
+)
