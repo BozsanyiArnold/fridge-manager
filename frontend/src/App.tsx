@@ -31,7 +31,16 @@ export default function App() {
           <Suspense fallback={<p role="status">Loading…</p>}>
             <Routes>
               <Route path="/landing" element={<Landing />} />
-              <Route path="/" element={<Fridges startup />} />
+              <Route
+                path="/"
+                element={
+                  import.meta.env.VITE_STATIC_HOSTING === 'true' ? (
+                    <Navigate to="/landing" replace />
+                  ) : (
+                    <Fridges startup />
+                  )
+                }
+              />
               <Route
                 path="/signup"
                 element={<Signup onCreated={setCreatedEmail} />}

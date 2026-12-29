@@ -1,4 +1,5 @@
 {
+  "emulators": { "hosting": { "port": 5500 } },
   "hosting": {
     "public": "frontend/dist",
     "ignore": [

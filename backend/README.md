@@ -140,4 +140,23 @@ After merging the workflow files into main, open GitHub Actions and select **Run
 
 The build jobs have read-only checkout access. Separate publishing jobs use GitHub OIDC and Google Workload Identity Federation restricted to this repository and the respective workflow on main. Firebase uses the Hosting configuration from main. A preview is publicly accessible to anyone with its URL. The current Firebase rewrite serves the SPA only. Connecting /api to the eventual Cloud Run service is a separate deployment step.
 
+### Before enabling the public API
+
+The Hosting workflow sets `VITE_STATIC_HOSTING=true` to send visitors at / to /landing while the API is offline. Preview and live releases first check the built bundle in Chrome using the Firebase Hosting emulator. From the repository root with Chrome and the Firebase CLI installed, run:
+
+```sh
+VITE_STATIC_HOSTING=true npm run build -w frontend
+firebase emulators:exec --project demo-fridge-manager --only hosting "node frontend/test/hosting.smoke.mjs"
+```
+
+[Firebase Hosting forwards only the __session cookie](https://firebase.google.com/docs/hosting/manage-cache#using_cookies) to a Cloud Run rewrite. The API currently issues `__Host-fridge`. A direct rewrite would lose the session on the next request. Before adding an /api/** rewrite ahead of the SPA fallback, change the name to `__session` together in cookie issuance, lookup, clearing and tests. Retain Secure, HttpOnly, SameSite=Lax, Path=/ and no Domain attribute. Existing users will need to sign in again. Alternatively, keep the current name and use a same-origin reverse proxy that preserves it.
+
+Before switching off static mode, verify through the public host using a test account:
+
+1. Sign in and confirm /api/auth/me returns JSON for the correct account.
+2. Reload /fridges and reopen / with static mode off in a preview. Both should restore the account without renewing the deadline.
+3. Sign out and confirm the cookie clears, /api/auth/me returns 401 and reloading /fridges redirects to /login.
+
+Update the smoke check for the integrated preview to expect an anonymous session check followed by /landing.
+
 For deployment, supply DATABASE_URL and JWT_SECRET through Secret Manager and set APP_ORIGIN to the exact frontend origin. Route /api through the same public origin as the frontend. Configure TRUSTED_PROXIES only for trusted ingress addresses. Cloud Run injects PORT. The app binds to 0.0.0.0 and defaults to 8080 inside the image. See the [Cloud Run container contract](https://cloud.google.com/run/docs/container-contract) and [session configuration](../docs/flows/login.md).

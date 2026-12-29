@@ -32,6 +32,8 @@ jobs:
           node-version: 24
       - run: npm ci --workspace frontend
       - run: npm run build --workspace frontend
+        env:
+          VITE_STATIC_HOSTING: 'true'
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-dist
@@ -39,8 +41,28 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  deploy:
+  smoke:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --workspace frontend
+      - run: npm install --global firebase-tools@16.0.1
+      - uses: actions/download-artifact@v5
+        with:
+          name: frontend-dist
+          path: frontend/dist
+      - name: Verify the visitor landing page in Firebase Hosting
+        run: firebase emulators:exec --project demo-fridge-manager --only hosting "node frontend/test/hosting.smoke.mjs"
+
+  deploy:
+    needs: smoke
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
