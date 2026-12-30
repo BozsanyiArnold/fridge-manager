@@ -14,13 +14,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/backend-image.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'backend/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/backend-image.yml'
+  workflow_call:
 
 permissions:
   contents: read

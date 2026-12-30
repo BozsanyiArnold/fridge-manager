@@ -1,6 +1,11 @@
 name: Frontend Hosting
 
 on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       source_branch:
@@ -69,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: refs/heads/${{ inputs.source_branch }}
+          ref: ${{ inputs.source_branch && format('refs/heads/{0}', inputs.source_branch) || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
