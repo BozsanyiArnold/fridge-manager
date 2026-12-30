@@ -29,7 +29,7 @@ const login = z.strictObject({
   password: z.string().min(1).max(256),
 });
 const claims = z.object({ sub: z.uuid(), sid: z.uuid(), exp: z.number() });
-const cookieName = '__Host-fridge';
+const cookieName = '__session';
 const options = {
   httpOnly: true,
   secure: true,

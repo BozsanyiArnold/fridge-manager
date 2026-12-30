@@ -8,6 +8,10 @@ Set DATABASE_URL and JWT_SECRET in the repository root .env.local or supply them
 
 Use http://localhost:5173 for local development. Set APP_ORIGIN to the exact browser origin when deploying and serve the frontend and API on the same origin or sibling HTTPS subdomains. For a separate API origin, set VITE_API_BASE_URL before building the frontend. See [proxy configuration](registration.md#registration-deployment) for client IP throttling.
 
+## Firebase Hosting
+
+Live sign-in uses relative /api paths. Hosting forwards only the cookie named `__session` to Cloud Run. Keep it host-only, Secure, HttpOnly, SameSite=Lax and scoped to /. Old `__Host-fridge` cookies are ignored. Sign in again after migration. Keep the exact APP_ORIGIN check for writes and prevent caching of personalized responses.
+
 ## Browser flow
 
 Opening / always redirects to /landing without a session check, including for returning users. Opening /fridges restores the session. Direct links to /landing, /signup and /login remain public. Signup passes the normalized email in React memory to the next login form. Preserve the password exactly as typed and allow password managers.

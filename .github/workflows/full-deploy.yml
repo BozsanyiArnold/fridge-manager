@@ -1,0 +1,26 @@
+name: Full deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# Finish the current rollout before starting the next one.
+concurrency:
+  group: fridge-manager-production
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/backend-image.yml
+
+  frontend:
+    needs: backend
+    uses: ./.github/workflows/frontend-hosting.yml
+    with:
+      target: live

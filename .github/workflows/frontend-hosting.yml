@@ -1,6 +1,11 @@
 name: Frontend Hosting
 
 on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       source_branch:
@@ -36,7 +41,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: google-github-actions/auth@v3
-        if: env.OVERRIDE == ''
+        if: inputs.target == 'preview' && env.OVERRIDE == ''
         with: &frontend_auth
           project_id: fridge-manager-frontend
           service_account: github-frontend-deploy@fridge-manager-frontend.iam.gserviceaccount.com
@@ -48,6 +53,11 @@ jobs:
       - name: Resolve API origin
         id: api
         run: |
+          # Live requests stay on the Hosting origin, including the session cookie.
+          if [[ "${{ inputs.target }}" == live ]]; then
+            echo "origin=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           origin="$OVERRIDE"
           if [[ -z "$origin" ]]; then
             origin=$(gcloud run services describe fridge-manager-backend \
@@ -64,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: refs/heads/${{ inputs.source_branch }}
+          ref: ${{ inputs.source_branch && format('refs/heads/{0}', inputs.source_branch) || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -128,6 +138,13 @@ jobs:
         env:
           API_ORIGIN: ${{ needs.resolve-api.outputs.origin }}
         run: |
+          # Never proxy a preview branch to the live database.
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = JSON.parse(fs.readFileSync('firebase.json', 'utf8'))
+          config.hosting.rewrites = config.hosting.rewrites.filter(rule => !rule.run)
+          fs.writeFileSync('firebase.json', JSON.stringify(config))
+          JS
           report="$RUNNER_TEMP/preview.json"
           firebase hosting:channel:deploy "preview-$GITHUB_RUN_ID" --expires 7d --no-authorized-domains --project fridge-manager-frontend --non-interactive --json > "$report"
           node .github/scripts/hosting.mjs preview "$API_ORIGIN" "$report"

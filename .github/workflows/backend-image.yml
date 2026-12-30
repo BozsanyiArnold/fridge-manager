@@ -14,13 +14,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/backend-image.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'backend/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/backend-image.yml'
+  workflow_call:
 
 permissions:
   contents: read
@@ -95,8 +89,8 @@ jobs:
           IMAGE: europe-west3-docker.pkg.dev/fridge-manager-backend/fridge-manager/fridge-manager-backend
         run: |
           gcloud run services update fridge-manager-backend \
-            --project=fridge-manager-backend --region=europe-west1 \
+            --project=fridge-manager-frontend --region=europe-west1 \
             --image="$IMAGE:$REVISION" \
-            --service-account=fridge-api-runtime@fridge-manager-backend.iam.gserviceaccount.com \
+            --service-account=fridge-api-runtime@fridge-manager-frontend.iam.gserviceaccount.com \
             --update-secrets=DATABASE_URL=DATABASE_URL:1,JWT_SECRET=JWT_SECRET:1 \
             --quiet
