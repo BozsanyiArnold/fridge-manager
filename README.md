@@ -8,7 +8,7 @@ A user opens a fridge on their phone to answer two questions at a glance. What s
 | --- | --- |
 | Register and sign in | Create an account with an email address and password, then sign in. A session survives closing and reopening the browser and expires after seven days without a user-triggered API request. The user can sign out earlier. |
 | Recover a password | Request a reset link by email, choose a new password, and sign in with it. Completing a reset invalidates existing sessions. |
-| Create a fridge | Enter a name, such as “Kitchen”. The system generates the fridge ID and assigns the fridge to its creator. A user can have several fridges and can open only their own. |
+| Create a fridge | Enter a name, such as “Kitchen”. The system generates the fridge ID and assigns the fridge to its creator. A user can open fridges they own or have joined. See the [dashboard plan](docs/flows/dashboard.md). |
 | Manage metrics | View, add, rename, or delete personal units in a separate **Manage metrics** screen. Each account starts with g, kg, mL, L, and pieces. A user's metrics are available in all their fridges. |
 | Add an item | Choose a fridge and enter a name, select or add a metric, then enter an amount, category, and expiration date. Each entry represents one batch. Two cartons of milk with different dates can be tracked separately. |
 | View inventory | See each item's name, amount and metric, category, expiration date, and any expiry warning. Sort by earliest expiration first. An empty fridge offers an **Add item** action. |
@@ -97,6 +97,18 @@ erDiagram
     fridge_member {
         uuid fridge_id PK,FK
         uuid user_id PK,FK
+        text role
+    }
+    fridge ||--o{ fridge_invitation : has
+    app_user ||--o{ fridge_invitation : sends
+    fridge_invitation {
+        uuid id PK
+        uuid fridge_id FK
+        uuid invited_by FK
+        text email
+        bytea token_hash UK
+        timestamptz created_at
+        timestamptz expires_at
     }
     app_user ||--o{ metric : owns
     fridge ||--o{ item : contains
@@ -144,17 +156,25 @@ Each item stores a metric ID. Composite foreign keys enforce that the fridge, it
 
 ### Database setup
 
-For Neon, select the intended branch and existing database in the SQL Editor. Skip `001_database.sql`. Run [002_users.sql](db/002_users.sql) once in an empty schema. For a terminal setup, use the direct connection string in `DATABASE_URL` and run this from the repository root.
+**Existing Neon database with fridge_member:** Run [004_fridge_invitations.sql](db/004_fridge_invitations.sql) once. Run its commented preflight query first. Confirm owners for any fridges it returns and fill in the indicated statements before running the transaction. A missing owner rolls back the migration. Script 003 is only for the legacy session schema.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/004_fridge_invitations.sql
+```
+
+For Neon, select the intended branch and existing database in the SQL Editor. Skip `001_database.sql`. For a fresh schema run [002_users.sql](db/002_users.sql) followed by 004. For a terminal setup, use the direct connection string in `DATABASE_URL` and run this from the repository root.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/002_users.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/004_fridge_invitations.sql
 ```
 
-For a fresh local PostgreSQL instance, run both commands from the repository root with a role that can create databases.
+For a fresh local PostgreSQL instance, run these commands from the repository root with a role that can create databases.
 
 ```sh
 psql -v ON_ERROR_STOP=1 -d postgres -f db/001_database.sql
 psql -v ON_ERROR_STOP=1 -d fridge_management -f db/002_users.sql
+psql -v ON_ERROR_STOP=1 -d fridge_management -f db/004_fridge_invitations.sql
 ```
 
 The second script creates accounts, sessions, password resets, personal metrics and fridge memberships. Insert the fridge and its first membership in the same transaction. Check membership for fridge access. Inventory tables are pending.
