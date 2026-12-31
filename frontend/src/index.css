@@ -33,7 +33,7 @@ footer span { gap: 12px; }
 footer svg { padding: 10px; background: #d8edbb; border-radius: 50%; }
 footer span:nth-child(2) svg { background: #ffe192; }
 footer span:last-child svg { background: #ffc9ac; }
-section:has(a:first-child) { max-width: 450px; }
+section:has(> a:first-child) { max-width: 450px; }
 section a + h1 { font-size: clamp(36px,4vw,52px); margin: 30px 0; }
 form { display: grid; gap: 20px; }
 @media(max-width: 780px) {
@@ -48,6 +48,4 @@ form { display: grid; gap: 20px; }
   footer { flex-direction: column; gap: 16px; }
 }
 
-.account { overflow-wrap: anywhere; }
-.account h1 { font-size: clamp(36px, 5vw, 64px); }
 section form + p, section p[role="status"] { font-size: 17px; }

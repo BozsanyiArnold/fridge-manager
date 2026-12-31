@@ -1,8 +1,8 @@
 import { apiFetch } from '../../api'
-import { usePageActive } from '../Shared/usePageActive'
+import { usePageActive } from '../../components/Shared/usePageActive'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import AuthForm, { type Credentials } from '../Shared/AuthForm'
+import AuthForm, { type Credentials } from '../../components/Shared/AuthForm'
 
 export default function Login({
   createdEmail,
@@ -27,7 +27,7 @@ export default function Login({
     })
     if (!active.current) return
     if (response.status === 200) {
-      void navigate('/fridges', {
+      void navigate('/dashboard', {
         replace: true,
         state: { justSignedIn: true },
       })

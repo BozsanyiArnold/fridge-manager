@@ -1,3 +1,4 @@
+import { InventoryController, InventoryGuard } from './inventory.controller.js';
 import { Accounts } from './accounts.js';
 import { LoginController, Sessions } from './login.controller.js';
 import { JwtService } from '@nestjs/jwt';
@@ -26,7 +27,12 @@ import { AppService } from './app.service.js';
       },
     ]),
   ],
-  controllers: [AppController, RegistrationController, LoginController],
-  providers: [AppService, Accounts, Sessions, JwtService],
+  controllers: [
+    InventoryController,
+    AppController,
+    RegistrationController,
+    LoginController,
+  ],
+  providers: [InventoryGuard, AppService, Accounts, Sessions, JwtService],
 })
 export class AppModule {}

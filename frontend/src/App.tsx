@@ -4,10 +4,12 @@ import { ThemeProvider, createTheme } from '@mui/material'
 import Header from './components/Shared/Header'
 import Footer from './components/Shared/Footer'
 
-const Login = lazy(() => import('./components/Login/Login'))
-const Fridges = lazy(() => import('./components/Fridges/Fridges'))
-const Landing = lazy(() => import('./components/Landing/Landing'))
-const Signup = lazy(() => import('./components/Signup/Signup'))
+const Login = lazy(() => import('./pages/Login/Login'))
+const FridgeLayout = lazy(() => import('./pages/Fridges/FridgeLayout'))
+const Dashboard = lazy(() => import('./pages/Fridges/Dashboard/Dashboard'))
+const Inventory = lazy(() => import('./pages/Fridges/Inventory/Inventory'))
+const Landing = lazy(() => import('./pages/Landing/Landing'))
+const Signup = lazy(() => import('./pages/Signup/Signup'))
 
 const theme = createTheme({
   typography: {
@@ -45,7 +47,14 @@ export default function App() {
                   />
                 }
               />
-              <Route path="/fridges" element={<Fridges />} />
+              <Route
+                path="/fridges"
+                element={<Navigate to="/dashboard" replace />}
+              />
+              <Route element={<FridgeLayout />}>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/fridges/:fridgeId" element={<Inventory />} />
+              </Route>
               <Route path="*" element={<Navigate to="/landing" replace />} />
             </Routes>
           </Suspense>

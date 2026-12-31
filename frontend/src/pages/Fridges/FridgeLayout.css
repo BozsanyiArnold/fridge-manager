@@ -1,0 +1,34 @@
+.account h1 { font-size: clamp(36px, 5vw, 64px); margin: 18px 0; }
+main:has(.account) { align-items: flex-start; }
+main:has(.account) > img { display: none; }
+.account { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.account .bar, .totals button, .units, .stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.account .bar { justify-content: space-between; }
+.account .identity { justify-content: flex-end; margin-bottom: 20px; font-size: 15px; }
+.account .MuiButton-root { padding: 8px 20px; }
+.account .plain, .identity .MuiButton-root { background: transparent; color: inherit; box-shadow: none; }
+.account .plain:hover, .identity .MuiButton-root:hover { background: #ffe192; }
+.account h2 { font: 1000 29px/1.1 'Nunito Variable'; margin: 6px 0 12px; letter-spacing: -.04em; }
+.account .panel, .totals button, .matches {
+  background: #fffefa;
+  padding: clamp(16px, 3vw, 30px);
+  border: 2px solid #22251d;
+  border-radius: 22px;
+  margin: 14px 0;
+  box-shadow: 0 4px #22251d;
+}
+.account form { width: min(100%, 440px); box-sizing: border-box; }
+.account form > *, .cards > *, .totals > *, .account .bar > * { min-width: 0; }
+.account .MuiButton-root { max-width: 100%; }
+.account .identity strong { min-width: 0; }
+.soon { color: #804000; }
+.expired { color: #a12112; }
+@media(max-width: 700px) {
+  .account .identity { justify-content: space-between; }
+  .account .MuiButton-root { padding: 7px 12px; font-size: 15px; }
+}

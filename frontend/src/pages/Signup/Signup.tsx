@@ -1,10 +1,10 @@
 import { apiFetch } from '../../api'
-import { usePageActive } from '../Shared/usePageActive'
+import { usePageActive } from '../../components/Shared/usePageActive'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthForm, {
   type Credentials,
   type FieldErrors,
-} from '../Shared/AuthForm'
+} from '../../components/Shared/AuthForm'
 
 const passwordPattern =
   /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[\p{P}\p{S}]).{15,128}$/u

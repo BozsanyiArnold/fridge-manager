@@ -21,7 +21,7 @@ export class Accounts implements OnModuleDestroy {
 
   async query<T extends Record<string, unknown>>(
     sql: string,
-    values: string[],
+    values: (string | null)[],
   ) {
     if (!process.env.DATABASE_URL) throw new ServiceUnavailableException();
     const result = await this.pool.query<T>(sql, values).catch(() => {

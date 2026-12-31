@@ -27,11 +27,12 @@ it('signs in with exact credentials, loads the account without renewal and signs
   send
     .mockResolvedValueOnce(Response.json({ email: 'alex@example.com' }))
     .mockResolvedValueOnce(Response.json({ email: 'alex@example.com' }))
+    .mockResolvedValueOnce(Response.json([]))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
   render(<App />)
   await submit()
   expect(await screen.findByText('alex@example.com')).toBeInTheDocument()
-  expect(location.pathname).toBe('/fridges')
+  expect(location.pathname).toBe('/dashboard')
   expect(send).toHaveBeenNthCalledWith(1, '/api/auth/login', {
     credentials: 'include',
     method: 'POST',
@@ -67,19 +68,21 @@ it.each([
 })
 
 it('takes an expired session to sign-in', async () => {
-  history.replaceState(null, '', '/fridges')
+  history.replaceState(null, '', '/dashboard')
   send.mockResolvedValueOnce(new Response(null, { status: 401 }))
   render(<App />)
   await screen.findByLabelText(/^Email/)
   expect(location.pathname).toBe('/login')
 })
 
-it('restores a visitor on /fridges and allows retrying logout after a failure', async () => {
-  history.replaceState(null, '', '/fridges')
-  send.mockResolvedValue(Response.json({ email: 'alex@example.com' }))
+it('restores a visitor on /dashboard and allows retrying logout after a failure', async () => {
+  history.replaceState(null, '', '/dashboard')
+  send
+    .mockResolvedValueOnce(Response.json({ email: 'alex@example.com' }))
+    .mockResolvedValueOnce(Response.json([]))
   render(<App />)
   await screen.findByText('alex@example.com')
-  expect(location.pathname).toBe('/fridges')
+  expect(location.pathname).toBe('/dashboard')
   send.mockRejectedValueOnce(new TypeError())
   fireEvent.click(screen.getByText('Sign out'))
   expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -92,13 +95,13 @@ it('restores a visitor on /fridges and allows retrying logout after a failure', 
 })
 
 it('shows a session outage without redirecting to login', async () => {
-  history.replaceState(null, '', '/fridges')
+  history.replaceState(null, '', '/dashboard')
   send.mockResolvedValueOnce(new Response(null, { status: 503 }))
   render(<App />)
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Could not check your session',
   )
-  expect(location.pathname).toBe('/fridges')
+  expect(location.pathname).toBe('/dashboard')
 })
 
 it('explains a rejected session cookie after a successful credential check', async () => {
@@ -156,10 +159,11 @@ it('allows a manual retry after a network failure without resending automaticall
   send
     .mockResolvedValueOnce(Response.json({ email: 'alex@example.com' }))
     .mockResolvedValueOnce(Response.json({ email: 'alex@example.com' }))
+    .mockResolvedValueOnce(Response.json([]))
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByText('alex@example.com')).toBeInTheDocument()
-  expect(location.pathname).toBe('/fridges')
-  expect(send).toHaveBeenCalledTimes(3)
+  expect(location.pathname).toBe('/dashboard')
+  expect(send).toHaveBeenCalledTimes(4)
 })
 
 it('blocks invalid login email before sending a password', async () => {
@@ -198,16 +202,21 @@ it('allows a previously registered address with a trailing domain hyphen to reac
   )
 })
 
-it('checks the live session on focus without renewing and hides stale actions while checking', async () => {
-  history.replaceState(null, '', '/fridges')
+it('checks the live session on focus without renewing and keeps the dashboard visible until expiry is confirmed', async () => {
+  history.replaceState(null, '', '/dashboard')
   const pending = Promise.withResolvers<Response>()
   send
     .mockResolvedValueOnce(Response.json({ email: 'first@example.com' }))
+    .mockResolvedValueOnce(Response.json([]))
     .mockReturnValueOnce(pending.promise)
   render(<App />)
   await screen.findByText('first@example.com')
+  const heading = screen.getByText('My fridges')
   fireEvent.focus(window)
-  expect(screen.queryByText('Sign out')).toBeNull()
+  expect(screen.getByText('Sign out')).toBeVisible()
+  expect(screen.getByText('My fridges')).toBe(heading)
+  expect(heading).toBeVisible()
+  expect(screen.queryByText(/Checking your session/)).toBeNull()
   expect(send).toHaveBeenLastCalledWith('/api/auth/me', {
     cache: 'no-store',
     credentials: 'include',
@@ -218,12 +227,14 @@ it('checks the live session on focus without renewing and hides stale actions wh
 })
 
 it('ignores a late session response after a newer account replaces it', async () => {
-  history.replaceState(null, '', '/fridges')
+  history.replaceState(null, '', '/dashboard')
   const stale = Promise.withResolvers<Response>()
   send
     .mockResolvedValueOnce(Response.json({ email: 'first@example.com' }))
+    .mockResolvedValueOnce(Response.json([]))
     .mockReturnValueOnce(stale.promise)
     .mockResolvedValueOnce(Response.json({ email: 'second@example.com' }))
+    .mockResolvedValueOnce(Response.json([]))
   render(<App />)
   await screen.findByText('first@example.com')
   fireEvent.focus(window)
@@ -234,7 +245,7 @@ it('ignores a late session response after a newer account replaces it', async ()
     await stale.promise
   })
   expect(screen.getByText('second@example.com')).toBeInTheDocument()
-  expect(send).toHaveBeenCalledTimes(3)
+  expect(send).toHaveBeenCalledTimes(5)
 })
 
 it.each(['/login', '/signup'])(

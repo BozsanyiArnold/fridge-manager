@@ -1,0 +1,16 @@
+.welcome { display: flex; flex-direction: row-reverse; gap: 5%; justify-content: center; align-items: center; }
+.welcome img { width: 32%; }
+.cards, .totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 20px; }
+.cards .fridge { text-decoration: none; font-weight: 500; }
+.fridge:hover, .totals button:hover, .totals button[aria-pressed=true] { outline: 3px solid #00695c; outline-offset: 3px; }
+.fridge .bar { justify-content: flex-start; font-weight: 700; }
+.fridge .bar svg:last-child, .totals b { margin-left: auto; }
+.fridge h2, .stats { margin-top: 20px; }
+.totals button { font: 800 20px 'DM Sans Variable'; cursor: pointer; background: #ffe192; }
+.totals button.expired { background: #ffc9ac; }
+.totals b { font-size: 30px; }
+.matches a { padding: 8px 0; }
+@media(max-width: 700px) {
+  .welcome img { display: none; }
+  .totals { gap: 0; }
+}

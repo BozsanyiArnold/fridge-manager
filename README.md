@@ -8,10 +8,10 @@ A user opens a fridge on their phone to answer two questions at a glance. What s
 | --- | --- |
 | Register and sign in | Create an account with an email address and password, then sign in. A session survives closing and reopening the browser and expires after seven days without a user-triggered API request. The user can sign out earlier. |
 | Recover a password | Request a reset link by email, choose a new password, and sign in with it. Completing a reset invalidates existing sessions. |
-| Create a fridge | Enter a name, such as “Kitchen”. The system generates the fridge ID and assigns the fridge to its creator. A user can have several fridges and can open only their own. |
+| Create a fridge | Enter a name, such as “Kitchen”. The system generates the fridge ID and assigns the fridge to its creator. A user can open fridges they own or have joined. See the [dashboard flow](docs/flows/dashboard.md). |
 | Manage metrics | View, add, rename, or delete personal units in a separate **Manage metrics** screen. Each account starts with g, kg, mL, L, and pieces. A user's metrics are available in all their fridges. |
-| Add an item | Choose a fridge and enter a name, select or add a metric, then enter an amount, category, and expiration date. Each entry represents one batch. Two cartons of milk with different dates can be tracked separately. |
-| View inventory | See each item's name, amount and metric, category, expiration date, and any expiry warning. Sort by earliest expiration first. An empty fridge offers an **Add item** action. |
+| Add an item | Choose a fridge and enter a name, select or add a metric, then enter an amount, categories, and expiration date. Each entry represents one batch. Two cartons of milk with different dates can be tracked separately. |
+| View inventory | See each item's name, amount and metric, categories, expiration date, and any expiry warning. Sort by earliest expiration first. An empty fridge offers an **Add item** action. |
 | Edit an item | Change any item field. Saving an edit updates the inventory and its warning immediately. |
 | Remove an item | Manually remove an entry after using or discarding it. An expired item stays visible until the user removes it. |
 
@@ -22,7 +22,7 @@ A user opens a fridge on their phone to answer two questions at a glance. What s
 | Name | Required text, trimmed before saving | Greek yogurt |
 | Choose / add new metric | Required unit of measure. Pick a saved unit or type a new one in the item form. | kg, pieces, bottle |
 | Amount | Number input immediately after the metric field. Enter a positive decimal with up to three decimal places. | 0.5 |
-| Category | One category per item. Initial choices are `consumable` and `ingredient`. | ingredient |
+| Categories | Choose one or more categories. Select both Ingredient and Consumable when applicable, or type a new label and select Add. Saving the item makes new categories available to all members of that fridge. | Ingredient, Consumable, Dairy |
 | Expiration date | Required calendar date. Accept past dates so users can record what's already in the fridge. | 2026-06-14 |
 
 ### Choosing or adding a metric
@@ -34,13 +34,13 @@ A user opens a fridge on their phone to answer two questions at a glance. What s
 
 ### Expiry highlights
 
-Use the calendar date on the user's device. The warning starts **four days before** the recorded date. An item becomes expired on the **following** calendar day. Always show the date and pair each warning color with text.
+Use the calendar date on the user's device. Highlight the full row from four days before expiration. Keep the date visible. Hover, focus or long-press a highlighted row to see its countdown or expired warning.
 
 | Expiration date relative to today | Inventory treatment | Example if today is June 10 |
 | --- | --- | --- |
-| Before today | Red warning with **Expired — do not consume** | June 9 or earlier |
-| Today | Amber warning with **Expires today** | June 10 |
-| 1–4 days ahead, inclusive | Amber warning with **Expires in 1 day** through **Expires in 4 days** | June 11–14 |
+| Before today | Red row with a warning triangle and an **Expired — do not consume** tooltip | June 9 or earlier |
+| Today | Amber row with a clock and **Expires today** tooltip | June 10 |
+| 1–4 days ahead, inclusive | Amber row with a clock and a countdown tooltip such as **Expires in 2 days** | June 11–14 |
 | 5 or more days ahead | Standard styling with the expiration date | June 15 or later |
 
 ### Inventory flow
@@ -49,7 +49,7 @@ Use the calendar date on the user's device. The warning starts **four days befor
 flowchart TD
     Open[Open app at /] --> Landing[Landing page]
     Landing --> Login
-    Protected[Open /fridges] --> Session{Valid session?}
+    Protected[Open /dashboard] --> Session{Valid session?}
     Session -->|Yes| Fridges[My fridges]
     Session -->|No| Login[Sign in]
     Register[Register] --> Login
@@ -97,6 +97,18 @@ erDiagram
     fridge_member {
         uuid fridge_id PK,FK
         uuid user_id PK,FK
+        text role
+    }
+    fridge ||--o{ fridge_invitation : has
+    app_user ||--o{ fridge_invitation : sends
+    fridge_invitation {
+        uuid id PK
+        uuid fridge_id FK
+        uuid invited_by FK
+        text email
+        bytea token_hash UK
+        timestamptz created_at
+        timestamptz expires_at
     }
     app_user ||--o{ metric : owns
     fridge ||--o{ item : contains
@@ -118,14 +130,18 @@ erDiagram
         text label
         timestamptz deleted_at "set when removed from the picker"
     }
+    fridge ||--o{ fridge_category : suggests
+    fridge_category {
+        uuid fridge_id FK
+        text label
+    }
     item {
         uuid id PK
-        uuid fridge_id FK "references fridge with owner_id"
-        uuid owner_id FK "part of both foreign keys"
+        uuid fridge_id FK
         text name
         numeric amount
-        uuid metric_id FK "references metric with owner_id"
-        text category
+        uuid metric_id FK
+        text[] categories
         date expiration_date
     }
     user_session {
@@ -140,24 +156,40 @@ erDiagram
     }
 ```
 
-Each item stores a metric ID. Composite foreign keys enforce that the fridge, item, and metric belong to the same user. Renaming an active metric updates its label on every item that uses it and preserves the amounts. Deleting a metric sets `deleted_at` so existing items can still reference it. Reusing the label later creates a new active metric with its own ID.
+Each item stores a metric ID. Membership grants inventory access. Each batch references a personal unit, which other fridge members may retain when editing the batch. Renaming an active metric updates its label on every item that uses it and preserves the amounts. Deleting a metric sets `deleted_at` so existing items can still reference it. Reusing the label later creates a new active metric with its own ID.
 
 ### Database setup
 
-For Neon, select the intended branch and existing database in the SQL Editor. Skip `001_database.sql`. Run [002_users.sql](db/002_users.sql) once in an empty schema. For a terminal setup, use the direct connection string in `DATABASE_URL` and run this from the repository root.
+**Inventory upgrade.** Run each missing script once in order. After 004, run [005_inventory.sql](db/005_inventory.sql) and then [006_item_categories.sql](db/006_item_categories.sql). If 005 is installed, run only 006. It preserves existing selections. Apply these migrations before deploying the dashboard.
+
+**Existing Neon database with fridge_member:** Run [004_fridge_invitations.sql](db/004_fridge_invitations.sql) once. Run its commented preflight query first. Confirm owners for any fridges it returns and fill in the indicated statements before running the transaction. A missing owner rolls back the migration. Script 003 is only for the legacy session schema.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/004_fridge_invitations.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/005_inventory.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/006_item_categories.sql
+```
+
+For Neon, select the intended branch and existing database in the SQL Editor. Skip `001_database.sql`. For a fresh schema run [002_users.sql](db/002_users.sql) followed by 004, 005 and 006. For a terminal setup, use the direct connection string in `DATABASE_URL` and run this from the repository root.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/002_users.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/004_fridge_invitations.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/005_inventory.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/006_item_categories.sql
 ```
 
-For a fresh local PostgreSQL instance, run both commands from the repository root with a role that can create databases.
+For a fresh local PostgreSQL instance, run these commands from the repository root with a role that can create databases.
 
 ```sh
 psql -v ON_ERROR_STOP=1 -d postgres -f db/001_database.sql
 psql -v ON_ERROR_STOP=1 -d fridge_management -f db/002_users.sql
+psql -v ON_ERROR_STOP=1 -d fridge_management -f db/004_fridge_invitations.sql
+psql -v ON_ERROR_STOP=1 -d fridge_management -f db/005_inventory.sql
+psql -v ON_ERROR_STOP=1 -d fridge_management -f db/006_item_categories.sql
 ```
 
-The second script creates accounts, sessions, password resets, personal metrics and fridge memberships. Insert the fridge and its first membership in the same transaction. Check membership for fridge access. Inventory tables are pending.
+The second script creates accounts, sessions, password resets, personal metrics and fridge memberships. Insert the fridge and its first membership in the same transaction. Check membership for fridge access. Migration 005 creates the item table and its indexes.
 
 ### Implementation steps
 
@@ -173,7 +205,7 @@ The second script creates accounts, sessions, password resets, personal metrics 
 
 ### API routes
 
-All paths below are relative to `/api`. Item requests use `name`, `amount`, `category`, and `expirationDate` alongside either `metricId` for a saved unit or `newMetricLabel` for typed input. On creation exactly one metric field is required. On an update, omit both fields to keep the current unit, including a removed unit. Reject requests that supply both fields. Item responses include a `metric` object with `id`, `label`, and `deletedAt` (null for active metrics).
+All paths below are relative to `/api`. Item requests use `name`, `amount`, `categories`, and `expirationDate` alongside either `metricId` for a saved unit or `newMetricLabel` for typed input. On creation exactly one metric field is required. On an update, omit both fields to keep the current unit, including a removed unit. Reject requests that supply both fields. Item responses include a `metric` object with `id`, `label`, and `deletedAt` (null for active metrics).
 
 | Method and path | Behavior |
 | --- | --- |
@@ -183,6 +215,7 @@ All paths below are relative to `/api`. Item requests use `name`, `amount`, `cat
 | `GET /fridges`, `POST /fridges` | List the signed-in user's fridges or create one from a name. |
 | `GET /metrics`, `POST /metrics` | List the signed-in user's active metrics or create one from a label in **Manage metrics**. |
 | `PATCH /metrics/:metricId`, `DELETE /metrics/:metricId` | Rename or delete a metric owned by the signed-in user. |
+| `GET /fridges/:fridgeId/categories` | List saved category labels in this fridge. The form always offers Ingredient and Consumable. |
 | `GET /fridges/:fridgeId/items`, `POST /fridges/:fridgeId/items` | List items or add one batch to the selected fridge. |
 | `PATCH /fridges/:fridgeId/items/:itemId`, `DELETE /fridges/:fridgeId/items/:itemId` | Update the supplied fields or remove the selected item. |
 
@@ -191,7 +224,7 @@ All paths below are relative to `/api`. Item requests use `name`, `amount`, `cat
 - **Returning user.** Sign in, close the browser, and reopen it six days later. The inventory is accessible. At exactly 168 hours after login, the next protected request requires sign-in.
 - **Recovery.** Request two reset links. Only the newer one works, once, within one hour. After reset, the new password works and a previously signed-in browser must authenticate again.
 - **Fridge isolation.** Create fridges for two users. With the first user's session, direct requests to list, add, edit, or remove items in the second user's fridge return `404`. An item ID from a different fridge also returns `404` under the wrong fridge path.
-- **Item lifecycle.** In an empty fridge, add two batches of the same ingredient with different dates. Edit one batch's name, amount, metric, category, and date, then reload. Verify both batches independently and remove one. Reject a zero amount or missing expiration date with a field error.
+- **Item lifecycle.** In an empty fridge, add two batches of the same ingredient with different dates. Edit one batch's name, amount, metric, categories, and date, then reload. Verify both batches independently and remove one. Reject a zero amount or missing expiration date with a field error.
 - **Metric picker with saved units.** Verify the starter units appear as chips. Search for “KG” and tap the existing “kg” chip. Search for “bottle” and tap **Add as new**. Enter the amount in the next field and save. Verify that “bottle” is selectable in a second fridge.
 - **Metric picker with no saved units.** Delete all saved units, open a new item form, type “bunch”, enter an amount, and save. Verify the unit now appears in **Manage metrics** and the picker. Repeat with a different label, then cancel or submit an invalid amount. The new label does not appear in the saved list.
 - **Metric management.** Rename “bottle” to “bottles” and verify the items using it display the new label with their original amounts. Delete it and verify it disappears from the picker, remains visible on those items, and can be kept when editing another field. Add “bottles” again and verify it has a new ID and the original items still reference the old ID. A duplicate active label submitted in **Manage metrics** returns `409` even when the case differs. Another user can use the same label and receives `404` when attempting to rename, delete, or assign the first user's metric.
