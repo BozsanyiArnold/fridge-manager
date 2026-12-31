@@ -3,8 +3,6 @@
 .account .inventory { padding: 0; overflow: hidden; }
 .inventory table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .inventory th, .inventory td { box-sizing: border-box; padding: 20px 12px; text-align: left; }
-.inventory tr > :first-child { padding-left: 26px; }
-.inventory tr > :last-child { padding-right: 26px; }
 .inventory thead { background: #ffe192; border-bottom: 2px solid #22251d; }
 .inventory thead th { padding-block: 14px; font: 1000 18px/1.2 'Nunito Variable'; }
 .inventory tbody tr + tr { border-top: 1px solid #dcd5c3; }
@@ -13,14 +11,9 @@
 .inventory tbody tr:hover { box-shadow: inset 0 0 0 100vmax #60300008; }
 .inventory tbody tr:focus-visible { outline: 3px solid #00695c; outline-offset: -4px; }
 .inventory .expiry svg { margin-left: 6px; vertical-align: middle; }
-.inventory .categories { width: 22%; }
 .inventory td.categories { font-size: 15px; }
 .inventory h2 { margin: 0; font-size: 25px; }
-.inventory .quantity { width: 12%; text-align: right; font-variant-numeric: tabular-nums; }
-.inventory .metric { width: 11%; }
-.inventory .expiry { width: 20%; }
-.inventory time { font-variant-numeric: tabular-nums; }
-.inventory .operations { width: 144px; text-align: center; }
+.inventory .quantity, .inventory time { font-variant-numeric: tabular-nums; }
 .inventory .actions .MuiIconButton-root { color: inherit; width: 38px; height: 38px; }
 .inventory .edit:hover { background: #d8edbb; }
 .inventory .actions .remove { color: #a12112; }
@@ -29,7 +22,17 @@
 .account .actions { justify-content: center; gap: 8px; }
 .account .actions .MuiButton-root { padding: 7px 10px; font-size: 14px; }
 .inventory td > span { display: none; }
-@media (max-width: 930px) {
+/* Column widths belong to the desktop table. On phones the grid owns sizing. */
+@media (width > 930px) {
+  .inventory tr > :first-child { padding-left: 26px; }
+  .inventory tr > :last-child { padding-right: 26px; }
+  .inventory .categories { width: 22%; }
+  .inventory .quantity { width: 12%; text-align: right; }
+  .inventory .metric { width: 11%; }
+  .inventory .expiry { width: 20%; }
+  .inventory .operations { width: 144px; text-align: center; }
+}
+@media (width <= 930px) {
   .inventory thead {
     position: absolute;
     width: 1px;
@@ -40,14 +43,28 @@
   .inventory table, .inventory tbody { display: block; }
   .inventory tbody tr {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
-    padding: 20px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(135px, 1.4fr) minmax(0, 2fr);
+    gap: 14px;
+    padding: 16px;
   }
   .inventory tbody tr + tr { border-top: 2px solid #22251d; }
-  .inventory tbody tr > * { width: auto; padding: 0; text-align: left; min-width: 0; }
-  .inventory tbody tr > :is(th, .expiry, .categories, :last-child) { grid-column: 1 / -1; }
+  .inventory tbody tr > * { min-width: 0; padding: 0; }
+  .inventory tbody th, .inventory td:last-child { grid-column: 1 / -1; }
+  .inventory tbody th { align-self: center; }
+  .inventory tbody tr:has(.edit) th { grid-row: 1; padding-right: 108px; }
+  .inventory td:has(.edit) { grid-row: 1; justify-self: end; align-self: center; }
+  .inventory .expiry { font-size: 15px; }
   .inventory td > span { display: block; font-size: 14px; font-weight: 800; }
   .account .actions { justify-content: flex-start; }
   .inventory .actions .MuiIconButton-root { width: 44px; height: 44px; background: #fff1ca; }
+}
+
+@media (max-width: 560px) {
+  .inventory tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .inventory .expiry, .inventory .categories { grid-column: 1 / -1; }
 }
