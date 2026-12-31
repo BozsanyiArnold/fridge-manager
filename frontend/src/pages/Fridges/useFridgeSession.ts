@@ -1,27 +1,25 @@
-import Dashboard from './Dashboard'
-import Inventory, { type InventoryHandle } from './Inventory'
-import type { Fridge } from './inventoryApi'
 import { apiFetch } from '../../api'
 import { useRef, useEffect, useState } from 'react'
-import { Button, Alert } from '@mui/material'
 import {
   useNavigationType,
-  useParams,
-  Navigate,
+  useOutletContext,
   useNavigate,
   useLocation,
 } from 'react-router-dom'
 
-export default function Fridges() {
-  const { fridgeId } = useParams()
-  const [fridges, setFridges] = useState<Fridge[]>([])
+import type { Fridge } from './types'
+
+export function useFridgeSession() {
+  const [session, setSession] = useState<{
+    pathname: string
+    email: string
+    fridges: Fridge[]
+  }>()
+  const inventory = useRef<{ reload: () => void }>(null)
+  const { state, key, pathname } = useLocation()
   const account = useRef('')
-  const inventory = useRef<InventoryHandle>(null)
-  const lastListing = useRef('')
-  const { state, key } = useLocation()
   const navigation = useNavigationType()
   const lastAction = useRef('')
-  const [email, setEmail] = useState('')
   const [signedOut, setSignedOut] = useState(false)
   const [cookieRejected, setCookieRejected] = useState(!!state?.justSignedIn)
   const [error, setError] = useState('')
@@ -29,6 +27,8 @@ export default function Fridges() {
   const navigate = useNavigate()
 
   useEffect(() => {
+    // A new route needs its own membership check. Focus checks reuse this snapshot.
+    let lastListing = ''
     let latest = 0
     async function restore() {
       const current = ++latest
@@ -54,8 +54,8 @@ export default function Fridges() {
         // Discard the previous account's view as soon as a switch is confirmed.
         if (account.current !== user.email) {
           account.current = user.email
-          lastListing.current = ''
-          setEmail('')
+          lastListing = ''
+          setSession(undefined)
         }
         const list = await apiFetch('/api/fridges', { cache: 'no-store' })
         if (current !== latest) return
@@ -67,15 +67,14 @@ export default function Fridges() {
         const listing = await list.text()
         if (current !== latest) return
         setError('')
-        if (listing && lastListing.current === listing) {
+        if (listing && lastListing === listing) {
           // A quantity or unit may change without changing the dashboard.
           inventory.current?.reload()
           return
         }
         const rows = JSON.parse(listing) as Fridge[]
-        lastListing.current = listing
-        setFridges(rows)
-        setEmail(user.email)
+        lastListing = listing
+        setSession({ pathname, email: user.email, fridges: rows })
         setCookieRejected(false)
       } catch {
         if (current === latest)
@@ -93,7 +92,7 @@ export default function Fridges() {
       window.removeEventListener('focus', onReturn)
       document.removeEventListener('visibilitychange', onReturn)
     }
-  }, [fridgeId, key, navigation, state])
+  }, [key, navigation, pathname, state])
 
   async function logout() {
     setPending(true)
@@ -110,31 +109,19 @@ export default function Fridges() {
     }
   }
 
-  if (signedOut)
-    return <Navigate to="/login" state={{ cookieRejected }} replace />
-  return (
-    <section className="account">
-      {error && <Alert severity="error">{error}</Alert>}
-      {!email && !error && <p role="status">Checking your session…</p>}
-      {email && (
-        <div key={email}>
-          <div className="bar identity">
-            <strong>{email}</strong>
-            <Button disabled={pending} onClick={logout}>
-              Sign out
-            </Button>
-          </div>
-          {fridgeId ? (
-            <Inventory
-              ref={inventory}
-              key={fridgeId}
-              fridge={fridges.find((f) => f.id === fridgeId)}
-            />
-          ) : (
-            <Dashboard fridges={fridges} />
-          )}
-        </div>
-      )}
-    </section>
-  )
+  // Mount the selected page only once its own session and memberships are ready.
+  const verified = session?.pathname === pathname ? session : undefined
+  return {
+    email: verified?.email,
+    signedOut,
+    error,
+    pending,
+    logout,
+    cookieRejected,
+    context: { fridges: verified?.fridges ?? [], inventory },
+  }
+}
+
+export function useFridgeContext() {
+  return useOutletContext<ReturnType<typeof useFridgeSession>['context']>()
 }

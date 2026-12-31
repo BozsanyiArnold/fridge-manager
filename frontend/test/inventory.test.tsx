@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import App from '../src/App'
-import { expiryWarning } from '../src/components/Fridges/inventoryApi'
+import { expiryWarning } from '../src/pages/Fridges/expiry'
 
 const fridge = {
   id: 'k',
@@ -74,6 +74,21 @@ function change(name: RegExp, value: string) {
 async function click(text: string) {
   fireEvent.click(await screen.findByText(text))
 }
+
+it('preserves an unsaved fridge name when the brand links to the current dashboard', async () => {
+  open('/dashboard')
+  await click('Create fridge')
+  change(/^Fridge name/, 'Garage')
+  const field = screen.getByLabelText(/^Fridge name/)
+  fireEvent.click(within(screen.getByRole('banner')).getByRole('link'))
+  await waitFor(() =>
+    expect(
+      send.mock.calls.filter(([url]) => url === '/api/fridges'),
+    ).toHaveLength(2),
+  )
+  expect(screen.getByLabelText(/^Fridge name/)).toBe(field)
+  expect(field).toHaveValue('Garage')
+})
 
 it('redirects a bookmark, creates a fridge after a retry and opens its empty inventory', async () => {
   fridges = []
@@ -176,6 +191,7 @@ it('counts local calendar days and filters owned and shared purchases', async ()
   await click('Expired')
   await click('Kitchen')
   await screen.findByText(/This fridge is empty/)
+  expect(send.mock.calls.filter(([url]) => url === path)).toHaveLength(1)
   expect(send).toHaveBeenCalledWith(
     '/api/auth/me',
     expect.objectContaining({ headers: { 'X-User-Activity': '1' } }),

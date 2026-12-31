@@ -1,6 +1,6 @@
 import { Autocomplete, Button, TextField, Alert, Chip } from '@mui/material'
 import { useState, type FormEvent } from 'react'
-import type { Metric, Item } from './inventoryApi'
+import type { Metric, Item } from '../types'
 
 export default function ItemForm({
   item,

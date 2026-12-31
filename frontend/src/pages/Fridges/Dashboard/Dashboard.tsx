@@ -8,34 +8,43 @@ import {
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { usePageActive } from '../Shared/usePageActive'
-import { daysLeft, useInventoryApi, type Fridge } from './inventoryApi'
+import { usePageActive } from '../../../components/Shared/usePageActive'
+import type { Fridge, Summary } from '../types'
+import { expiryStatus } from '../expiry'
+import { useInventoryApi } from '../useInventoryApi'
+import { useFridgeContext } from '../useFridgeSession'
+import './Dashboard.css'
 
-function counts(fridge: Fridge) {
-  const dates = fridge.items.map((item) => daysLeft(item.expirationDate))
-  return {
-    soon: dates.filter((days) => days >= 0 && days <= 4).length,
-    expired: dates.filter((days) => days < 0).length,
-  }
+// Classify a batch once so the cards and the filter results always agree.
+function summarize(fridges: Fridge[]) {
+  const soon: (Summary & { fridge: Fridge })[] = []
+  const expired: (Summary & { fridge: Fridge })[] = []
+  const cards = fridges.map((fridge) => {
+    const counts = { soon: 0, expired: 0 }
+    for (const item of fridge.items) {
+      const status = expiryStatus(item.expirationDate)
+      if (status === 'fresh') continue
+      counts[status]++
+      const matches = status === 'soon' ? soon : expired
+      matches.push({ ...item, fridge })
+    }
+    return { fridge, counts }
+  })
+  return { cards, soon, expired }
 }
 
-export default function Dashboard({ fridges }: { fridges: Fridge[] }) {
+export default function Dashboard() {
+  const { fridges } = useFridgeContext()
   const inventoryApi = useInventoryApi()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState<'' | 'soon' | 'expired'>('')
   const navigate = useNavigate()
   const active = usePageActive()
-  const batches = fridges.flatMap((f) =>
-    f.items.map((item) => ({ ...item, fridge: f })),
-  )
-  const soon = batches.filter((item) => {
-    const days = daysLeft(item.expirationDate)
-    return days >= 0 && days <= 4
-  })
-  const expired = batches.filter((item) => daysLeft(item.expirationDate) < 0)
+  const { cards, soon, expired } = summarize(fridges)
+  const matches = filter === 'soon' ? soon : expired
 
   async function create(event: FormEvent) {
     event.preventDefault()
@@ -85,7 +94,7 @@ export default function Dashboard({ fridges }: { fridges: Fridge[] }) {
           </div>
           {filter && (
             <div className="matches">
-              {(filter === 'soon' ? soon : expired).map((item) => (
+              {matches.map((item) => (
                 <Link
                   state={{ openedFridge: true }}
                   className="bar"
@@ -95,8 +104,7 @@ export default function Dashboard({ fridges }: { fridges: Fridge[] }) {
                   {item.name} · {item.fridge.name} · {item.expirationDate}
                 </Link>
               ))}
-              {!(filter === 'soon' ? soon : expired).length &&
-                'No matching items.'}
+              {!matches.length && 'No matching items.'}
             </div>
           )}
         </>
@@ -131,8 +139,7 @@ export default function Dashboard({ fridges }: { fridges: Fridge[] }) {
         </div>
       )}
       <div className="cards">
-        {fridges.map((fridge) => {
-          const { soon, expired } = counts(fridge)
+        {cards.map(({ fridge, counts: { soon, expired } }) => {
           return (
             <Link
               state={{ openedFridge: true }}

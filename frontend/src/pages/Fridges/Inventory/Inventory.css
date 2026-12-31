@@ -1,0 +1,53 @@
+.units .MuiChip-label { white-space: normal; }
+.units .MuiChip-root { height: auto; min-height: 32px; }
+.account .inventory { padding: 0; overflow: hidden; }
+.inventory table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.inventory th, .inventory td { box-sizing: border-box; padding: 20px 12px; text-align: left; }
+.inventory tr > :first-child { padding-left: 26px; }
+.inventory tr > :last-child { padding-right: 26px; }
+.inventory thead { background: #ffe192; border-bottom: 2px solid #22251d; }
+.inventory thead th { padding-block: 14px; font: 1000 18px/1.2 'Nunito Variable'; }
+.inventory tbody tr + tr { border-top: 1px solid #dcd5c3; }
+.inventory tbody tr[data-expiry="soon"] { background: #ffe6a3; }
+.inventory tbody tr[data-expiry="expired"] { background: #ffd2bf; }
+.inventory tbody tr:hover { box-shadow: inset 0 0 0 100vmax #60300008; }
+.inventory tbody tr:focus-visible { outline: 3px solid #00695c; outline-offset: -4px; }
+.inventory .expiry svg { margin-left: 6px; vertical-align: middle; }
+.inventory .categories { width: 22%; }
+.inventory td.categories { font-size: 15px; }
+.inventory h2 { margin: 0; font-size: 25px; }
+.inventory .quantity { width: 12%; text-align: right; font-variant-numeric: tabular-nums; }
+.inventory .metric { width: 11%; }
+.inventory .expiry { width: 20%; }
+.inventory time { font-variant-numeric: tabular-nums; }
+.inventory .operations { width: 144px; text-align: center; }
+.inventory .actions .MuiIconButton-root { color: inherit; width: 38px; height: 38px; }
+.inventory .edit:hover { background: #d8edbb; }
+.inventory .actions .remove { color: #a12112; }
+.inventory .remove:hover { background: #ffc9ac; }
+.inventory .actions .Mui-focusVisible { outline: 3px solid #00695c; }
+.account .actions { justify-content: center; gap: 8px; }
+.account .actions .MuiButton-root { padding: 7px 10px; font-size: 14px; }
+.inventory td > span { display: none; }
+@media (max-width: 930px) {
+  .inventory thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .inventory table, .inventory tbody { display: block; }
+  .inventory tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    padding: 20px;
+  }
+  .inventory tbody tr + tr { border-top: 2px solid #22251d; }
+  .inventory tbody tr > * { width: auto; padding: 0; text-align: left; min-width: 0; }
+  .inventory tbody tr > :is(th, .expiry, .categories, :last-child) { grid-column: 1 / -1; }
+  .inventory td > span { display: block; font-size: 14px; font-weight: 800; }
+  .account .actions { justify-content: flex-start; }
+  .inventory .actions .MuiIconButton-root { width: 44px; height: 44px; background: #fff1ca; }
+}
