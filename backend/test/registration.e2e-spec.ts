@@ -490,3 +490,237 @@ it('does not allow another origin to read the session', async () => {
     .expect(403);
   expect(response.headers['access-control-allow-origin']).toBeUndefined();
 });
+
+describe('authenticated inventory', () => {
+  let cookie: string;
+  const list = '/api/fridges';
+  const batch = {
+    name: 'Milk',
+    amount: 0.125,
+    categories: ['Ingredient'],
+    expirationDate: '2028-02-29',
+    newMetricLabel: 'Bottle',
+  };
+  function api(method: 'get' | 'post' | 'patch' | 'delete', url: string) {
+    return request(app.getHttpServer())
+      [method](url)
+      .set('Origin', origin)
+      .set('Cookie', cookie);
+  }
+  beforeAll(async () => {
+    for (const file of [
+      '004_fridge_invitations.sql',
+      '005_inventory.sql',
+      '006_item_categories.sql',
+    ]) {
+      await db.exec(
+        readFileSync(new URL('../../db/' + file, import.meta.url), 'utf8'),
+      );
+    }
+  });
+  beforeEach(async () => {
+    cookie = await signIn();
+  });
+  afterEach(async () => {
+    await db.exec('DELETE FROM fridge');
+  });
+
+  it('renews on explicit activity and rejects foreign writes before touching inventory', async () => {
+    const read = await api('get', list).expect(200);
+    expect(read.headers['cache-control']).toContain('no-store');
+    expect(read.headers['set-cookie']).toBeUndefined();
+    const opened = await api('get', list)
+      .set('X-User-Activity', '1')
+      .expect(200);
+    expect(opened.headers['set-cookie']).toBeDefined();
+    await api('post', list)
+      .set('Origin', 'https://other.example.org')
+      .send({ name: 'Blocked' })
+      .expect(403);
+    const created = await api('post', list)
+      .send({ name: 'Kitchen' })
+      .expect(201);
+    expect(created.headers['set-cookie']).toBeDefined();
+    expect((await api('get', list)).body).toMatchObject([
+      { name: 'Kitchen', items: [] },
+    ]);
+  });
+
+  it('shares reusable categories within a fridge and saves all selections atomically', async () => {
+    const first = await api('post', list).send({ name: 'First' }).expect(201);
+    const second = await api('post', list).send({ name: 'Second' }).expect(201);
+    const prefix = list + '/' + first.body.id;
+    const path = prefix + '/items';
+    const categories = ['Ingredient', 'Consumable', 'Dairy'];
+    const added = await api('post', path)
+      .send({ ...batch, categories: [...categories.slice(0, 2), ' Dairy '] })
+      .expect(201);
+    expect(added.body.categories).toEqual(categories);
+    await api('get', path).expect(200, [added.body]);
+    await api('get', list + '/' + second.body.id + '/categories').expect(
+      200,
+      [],
+    );
+    const entry = path + '/' + added.body.id;
+    await api('patch', entry)
+      .send({ categories: ['dairy', 'Breakfast'] })
+      .expect(200);
+    expect(
+      (await api('patch', entry).send({ amount: 2 }).expect(200)).body
+        .categories,
+    ).toEqual(['Dairy', 'Breakfast']);
+    await api('patch', entry).send({ categories: [] }).expect(400);
+    await api('post', path)
+      .send({
+        ...batch,
+        newMetricLabel: undefined,
+        metricId: first.body.id,
+        categories: ['Orphan'],
+      })
+      .expect(404);
+    await api('delete', entry).expect(200);
+    await api('get', prefix + '/categories').expect(200, [
+      'Breakfast',
+      'Consumable',
+      'Dairy',
+      'Ingredient',
+    ]);
+  });
+
+  it('creates an owned fridge and keeps independent purchases in expiry order', async () => {
+    await api('get', list).expect(200, []);
+    const { body: fridge } = await api('post', list)
+      .send({ name: ' Kitchen ' })
+      .expect(201);
+    const path = list + '/' + fridge.id + '/items';
+    await api('get', path).expect(200, []);
+    const { body: milk } = await api('post', path).send(batch).expect(201);
+    expect(milk.metric.label).toBe('Bottle');
+    const { body: early } = await api('post', path)
+      .send({
+        ...batch,
+        newMetricLabel: 'bottle',
+        expirationDate: '2028-02-28',
+      })
+      .expect(201);
+    expect(early.metric.id).toBe(milk.metric.id);
+    await api('get', path).expect(200, [early, milk]);
+    const overview = await api('get', list).expect(200);
+    expect(overview.body).toMatchObject([
+      {
+        name: 'Kitchen',
+        role: 'owner',
+        owner: 'alex@example.com',
+        items: [{ id: early.id }, { id: milk.id }],
+      },
+    ]);
+    const units = await api('get', '/api/metrics').expect(200);
+    expect(units.body).toHaveLength(6);
+    const { body: changed } = await api('patch', path + '/' + milk.id)
+      .send({
+        name: 'Cream',
+        categories: ['Consumable'],
+        metricId: units.body[0].id,
+        amount: 2,
+        expirationDate: '2029-01-01',
+      })
+      .expect(200);
+    expect(changed).toMatchObject({
+      name: 'Cream',
+      amount: 2,
+      metric: { label: units.body[0].label },
+    });
+    await db.exec('UPDATE metric SET deleted_at=now()');
+    await api('patch', path + '/' + milk.id)
+      .send({ amount: 1 })
+      .expect(200);
+    await api('get', '/api/metrics').expect(200, []);
+    await api('delete', path + '/' + early.id).expect(200);
+    await api('delete', path + '/' + early.id).expect(404);
+    const result = await api('get', path).expect(200);
+    expect(result.body).toMatchObject([
+      { amount: 1, metric: { deletedAt: expect.any(String) } },
+    ]);
+  });
+
+  it('rejects invalid batches and rolls back a new unit on a failed insert', async () => {
+    await request(app.getHttpServer()).get(list).expect(401);
+    await api('post', list)
+      .set('Origin', 'https://foreign.example')
+      .send({ name: 'Kitchen' })
+      .expect(403);
+    await api('post', list).send({ name: ' ' }).expect(400);
+    const { body } = await api('post', list)
+      .send({ name: 'Kitchen' })
+      .expect(201);
+    const path = list + '/' + body.id + '/items';
+    for (const invalid of [
+      { expirationDate: '2027-02-29' },
+      { expirationDate: '0000-01-01' },
+      { amount: 0 },
+      { amount: 1.1234 },
+      { category: 'bad' },
+      { categories: [] },
+      { categories: ['   '] },
+      { categories: Array.from({ length: 21 }, (_, i) => 'tag' + i) },
+      { categories: ['Cold', ' cold '] },
+      { categories: ['x'.repeat(51)] },
+      { newMetricLabel: undefined },
+      { metricId: body.id },
+    ]) {
+      await api('post', path)
+        .send({ ...batch, ...invalid })
+        .expect(400);
+    }
+    await api('patch', path + '/' + body.id)
+      .send({})
+      .expect(400);
+    await api('patch', path + '/' + body.id)
+      .send({ newMetricLabel: 'box' })
+      .expect(404);
+    await db.exec(
+      "ALTER TABLE item ADD CONSTRAINT test_failure CHECK (name <> 'Milk')",
+    );
+    await api('post', path).send(batch).expect(503);
+    await db.exec('ALTER TABLE item DROP CONSTRAINT test_failure');
+    expect((await api('get', '/api/metrics')).body).toHaveLength(5);
+  });
+
+  it('checks membership on every operation and isolates personal units', async () => {
+    const { body } = await api('post', list)
+      .send({ name: 'Shared' })
+      .expect(201);
+    const path = list + '/' + body.id + '/items';
+    const { body: item } = await api('post', path).send(batch).expect(201);
+    const other = { ...credentials, email: 'other@example.org' };
+    await register(other).expect(201);
+    cookie = String(
+      (await login(other).expect(200)).headers['set-cookie'],
+    ).split(';')[0];
+    await api('get', list).expect(200, []);
+    await api('get', path).expect(404);
+    await api('get', path.replace('/items', '/categories')).expect(404);
+    await api('post', path).send(batch).expect(404);
+    await api('patch', path + '/' + item.id)
+      .send({ amount: 3 })
+      .expect(404);
+    await api('delete', path + '/' + item.id).expect(404);
+    await db.exec(
+      "INSERT INTO fridge_member SELECT fridge.id,app_user.id,'member' FROM fridge,app_user WHERE email='other@example.org'",
+    );
+    expect((await api('get', list)).body).toMatchObject([{ role: 'member' }]);
+    await api('get', path).expect(200, [item]);
+    await api('patch', path + '/' + item.id)
+      .send({ amount: 3 })
+      .expect(200);
+    await api('patch', path + '/' + item.id)
+      .send({ metricId: item.metric.id })
+      .expect(404);
+    await api('patch', path + '/' + item.id)
+      .send({ newMetricLabel: 'carton' })
+      .expect(200);
+    await api('delete', path + '/' + item.id).expect(200);
+    await db.exec("DELETE FROM fridge_member WHERE role='member'");
+    await api('get', path).expect(404);
+  });
+});

@@ -27,7 +27,7 @@ export default function Login({
     })
     if (!active.current) return
     if (response.status === 200) {
-      void navigate('/fridges', {
+      void navigate('/dashboard', {
         replace: true,
         state: { justSignedIn: true },
       })

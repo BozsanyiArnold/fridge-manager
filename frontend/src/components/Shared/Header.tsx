@@ -10,7 +10,7 @@ export default function Header() {
     <header>
       <Link
         className="brand"
-        to={landing || signup || login ? '/landing' : '/fridges'}
+        to={landing || signup || login ? '/landing' : '/dashboard'}
       >
         <Fridge size={35} strokeWidth={2.5} />
         Fridge Manager

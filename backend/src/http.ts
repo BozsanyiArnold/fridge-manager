@@ -8,7 +8,7 @@ export function configureHttp(app: NestExpressApplication) {
   app.enableCors({
     origin: [appOrigin()],
     credentials: true,
-    methods: ['GET', 'POST'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'X-User-Activity'],
     exposedHeaders: ['Retry-After', 'Retry-After-email'],
   });

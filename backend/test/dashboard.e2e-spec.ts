@@ -103,3 +103,18 @@ it('invites an unregistered email without granting membership and removes links 
     0,
   );
 });
+
+it('preserves both legacy category choices when upgrading an existing fridge', async () => {
+  await db.exec(migration);
+  await db.exec(sql('005_inventory.sql'));
+  await db.exec(`INSERT INTO metric(owner_id,label) SELECT user_id,'L' FROM fridge_member;
+    INSERT INTO item(fridge_id,name,amount,category,expiration_date,metric_id)
+    SELECT fridge.id,'Milk',1,kind,current_date,metric.id FROM fridge,metric,unnest(ARRAY['ingredient','consumable']) AS kind`);
+  await db.exec(sql('006_item_categories.sql'));
+  expect(
+    (await db.query('SELECT categories FROM item ORDER BY categories')).rows,
+  ).toEqual([{ categories: ['Consumable'] }, { categories: ['Ingredient'] }]);
+  expect(
+    (await db.query('SELECT label FROM fridge_category ORDER BY label')).rows,
+  ).toEqual([{ label: 'Consumable' }, { label: 'Ingredient' }]);
+});

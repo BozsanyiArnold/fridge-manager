@@ -38,7 +38,7 @@ const options = {
 } as const;
 type Session = { id: string; user_id: string; expires_at: Date };
 
-function checkOrigin(origin?: string) {
+export function checkOrigin(origin?: string) {
   if (origin !== appOrigin()) throw new ForbiddenException();
 }
 

@@ -45,7 +45,12 @@ export default function App() {
                   />
                 }
               />
-              <Route path="/fridges" element={<Fridges />} />
+              <Route
+                path="/fridges"
+                element={<Navigate to="/dashboard" replace />}
+              />
+              <Route path="/dashboard" element={<Fridges />} />
+              <Route path="/fridges/:fridgeId" element={<Fridges />} />
               <Route path="*" element={<Navigate to="/landing" replace />} />
             </Routes>
           </Suspense>

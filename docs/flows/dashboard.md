@@ -1,16 +1,30 @@
 # Dashboard and fridge invitations
 
-Planned flow for shared fridges. The current sign-in page still redirects to /fridges.
+The dashboard lists owned and shared fridges using existing memberships. Email invitations and membership administration are planned separately.
 
 ## Dashboard
 
 - After sign-in, open /dashboard. Preserve / as a redirect to /landing. Redirect old /fridges bookmarks to /dashboard. Keep the API collection at /api/fridges.
-- Show pending invitations first, with the fridge name, inviter and Accept and Decline buttons. An invitation alone grants no inventory access.
 - Show Use soon and Expired totals across accessible fridges. Opening a count lists matching batches with the fridge name. Exclude pending invitations and revoked memberships.
 - Under My fridges, show one card per accessible fridge with its name, the viewer's role, owner, item count and expiry counts. Open /fridges/:fridgeId on selection. Show a member's own and shared fridges together.
-- With no memberships, keep pending invitations visible and offer Create your first fridge. Accepting an invite never requires creating a personal fridge.
+- With no memberships, offer Create your first fridge. POST /api/fridges saves the fridge and owner membership together and opens the new fridge.
 
-## Email invitation
+## Supplies
+
+Run [005_inventory.sql](../../db/005_inventory.sql) after migration 004, then run [006_item_categories.sql](../../db/006_item_categories.sql). Each item represents one batch. Owners and members can add, edit and remove batches. The API checks membership on every request and returns 404 when access is missing.
+
+- GET /api/fridges returns each accessible fridge with role, owner email and batch summaries. Count expired batches before the local calendar day and use-soon batches from today through four days ahead. Open the appropriate fridge from a matching batch.
+- GET /api/fridges/:fridgeId/items returns the inventory in expiration order. GET /api/metrics returns the viewer's active units. Use a saved unit or type a new one. The API saves new units and batches atomically. Editing without a unit change keeps the original label, including another member's unit.
+- POST to the items collection to add a batch. PATCH an individual batch to correct the name, quantity, unit, categories or date. Confirm removal by name before DELETE. Expired items remain visible until removed.
+- Recheck the session and memberships when the user returns to the tab. Redirect an expired session to /login. See [session renewal](login.md).
+
+## Categories
+
+The picker starts with Ingredient selected. Select Consumable as well to apply both, or remove Ingredient. Type a label and select Add to include a new category. Saving an item makes that choice reusable by everyone in the fridge. Cancelling leaves the saved list unchanged. Removing a batch keeps the suggestions.
+
+GET /api/fridges/:fridgeId/categories lists saved labels for members only. POST requires a `categories` array of 1–20 unique labels, up to 50 characters each. Trim spaces and match existing labels case-insensitively. PATCH replaces the selection when supplied and keeps it when omitted. The item and new choices save in one transaction. Inventory displays every selected label.
+
+## Planned email invitation
 
 1. An owner enters an email address. Normalize it using the same rules as account lookup. Send an expiring invitation link whether or not an account exists. Give the owner the same acknowledgement in both cases.
 2. Opening the link shows the invitation without changing membership. Offer Sign in and Create account. If another account is signed in, offer Switch account. Never grant access based on the link alone or silently accept on page load.
