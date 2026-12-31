@@ -1,7 +1,10 @@
 // Compare calendar days, including across daylight-saving changes.
-function daysLeft(date: string) {
+export function localDay() {
   const now = new Date()
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+}
+
+function daysLeft(date: string, today: number) {
   return (Date.parse(date) - today) / 86400000
 }
 
@@ -11,12 +14,12 @@ function statusForDays(days: number) {
   return 'fresh'
 }
 
-export function expiryStatus(date: string) {
-  return statusForDays(daysLeft(date))
+export function expiryStatus(date: string, today: number) {
+  return statusForDays(daysLeft(date, today))
 }
 
-export function expiryWarning(date: string) {
-  const days = daysLeft(date)
+export function expiryWarning(date: string, today = localDay()) {
+  const days = daysLeft(date, today)
   const status = statusForDays(days)
   if (status === 'expired')
     return { status, message: 'Expired — do not consume' }

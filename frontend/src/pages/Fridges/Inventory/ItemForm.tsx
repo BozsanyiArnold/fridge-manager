@@ -2,6 +2,15 @@ import { Autocomplete, Button, TextField, Alert, Chip } from '@mui/material'
 import { useState, type FormEvent } from 'react'
 import type { Metric, Item } from '../types'
 
+function categoryKey(label: string) {
+  return label.trim().toLowerCase()
+}
+
+function uniqueLabels(labels: string[]) {
+  // Later entries win so the spelling already saved in this fridge takes priority.
+  return new Map(labels.map((label) => [categoryKey(label), label.trim()]))
+}
+
 export default function ItemForm({
   item,
   metrics,
@@ -15,12 +24,21 @@ export default function ItemForm({
   onSave: (fields: object) => Promise<void>
   cancel: () => void
 }) {
-  const [categories, setCategories] = useState(
-    item?.categories ?? ['Ingredient'],
-  )
-  const labels = [
-    ...new Set(['Ingredient', 'Consumable', ...options, ...categories]),
-  ]
+  const [categories, setCategories] = useState(() => {
+    const initial = item?.categories ?? [
+      options.find((option) => categoryKey(option) === 'ingredient') ??
+        'Ingredient',
+    ]
+    return [...uniqueLabels(initial).values()]
+  })
+  const byKey = uniqueLabels([
+    'Ingredient',
+    'Consumable',
+    ...categories,
+    ...options,
+  ])
+  const labels = [...byKey.values()]
+  const selectedKeys = new Set(categories.map(categoryKey))
   const [label, setLabel] = useState(item?.metric.label ?? '')
   const [selected, setSelected] = useState(item?.metric.id)
   const [pending, setPending] = useState(false)
@@ -28,21 +46,36 @@ export default function ItemForm({
   const unit = label.trim()
   const matches = (value: string) => value.toLowerCase() === unit.toLowerCase()
   const saved = metrics.find((m) => matches(m.label))
-  const keep = item && selected === item.metric.id
+  // A removed unit and its active replacement can have the same label.
+  const keep = item && (selected ?? saved?.id) === item.metric.id
+  const sameCategories =
+    item &&
+    item.categories.length === categories.length &&
+    item.categories.every((value) => selectedKeys.has(categoryKey(value)))
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending || !unit || !categories.length) return
     const form = new FormData(event.currentTarget)
+    // Compare against the draft's starting batch. A passive refresh may have
+    // replaced the list with another member's changes while this form was open.
+    const name = (form.get('name') as string).trim()
+    const amount = Number(form.get('amount'))
+    const expirationDate = form.get('expirationDate')
+    const fields = {
+      ...(name !== item?.name && { name }),
+      ...(amount !== item?.amount && { amount }),
+      ...(!sameCategories && { categories }),
+      ...(expirationDate !== item?.expirationDate && { expirationDate }),
+      ...(!keep && (saved ? { metricId: saved.id } : { newMetricLabel: unit })),
+    }
+    if (!Object.keys(fields).length) {
+      cancel()
+      return
+    }
     setPending(true)
     try {
-      await onSave({
-        name: (form.get('name') as string).trim(),
-        amount: Number(form.get('amount')),
-        categories,
-        expirationDate: form.get('expirationDate'),
-        ...(!keep &&
-          (saved ? { metricId: saved.id } : { newMetricLabel: unit })),
-      })
+      await onSave(fields)
     } catch {
       setPending(false)
       setError('Could not save this item. Check the fields and try again.')
@@ -117,9 +150,14 @@ export default function ItemForm({
         clearOnBlur
         options={labels}
         value={categories}
-        onChange={(_, values) => setCategories(values)}
+        isOptionEqualToValue={(option, value) =>
+          categoryKey(option) === categoryKey(value)
+        }
+        onChange={(_, values) =>
+          setCategories([...uniqueLabels(values).values()])
+        }
         getOptionDisabled={(option) =>
-          categories.length >= 20 && !categories.includes(option)
+          categories.length >= 20 && !selectedKeys.has(categoryKey(option))
         }
         filterOptions={(choices, { inputValue }) => {
           const typed = inputValue.trim()
@@ -127,11 +165,7 @@ export default function ItemForm({
           const filtered = choices.filter((choice) =>
             choice.toLowerCase().includes(query),
           )
-          if (
-            typed &&
-            typed.length <= 50 &&
-            !choices.some((choice) => choice.toLowerCase() === query)
-          )
+          if (typed && typed.length <= 50 && !byKey.has(query))
             filtered.push(typed)
           return filtered
         }}

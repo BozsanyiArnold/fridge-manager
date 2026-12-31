@@ -13,14 +13,14 @@ The dashboard lists owned and shared fridges using existing memberships. Email i
 
 Run [005_inventory.sql](../../db/005_inventory.sql) after migration 004, then run [006_item_categories.sql](../../db/006_item_categories.sql). Each item represents one batch. Owners and members can add, edit and remove batches. The API checks membership on every request and returns 404 when access is missing.
 
-- GET /api/fridges returns each accessible fridge with role, owner email and batch summaries. Count expired batches before the local calendar day and use-soon batches from today through four days ahead. Open the appropriate fridge from a matching batch.
+- GET /api/fridges returns each accessible fridge with role, owner email and batch summaries. Count expired batches before the local calendar day and use-soon batches from today through four days ahead. Open the appropriate fridge from a matching batch. Recalculate both the totals and the inventory warnings at local midnight and on tab return. The clock update reads only browser time.
 - GET /api/fridges/:fridgeId/items returns the inventory in expiration order. GET /api/metrics returns the viewer's active units. Use a saved unit or type a new one. The API saves new units and batches atomically. Editing without a unit change keeps the original label, including another member's unit.
-- POST to the items collection to add a batch. PATCH an individual batch to correct the name, quantity, unit, categories or date. Confirm removal by name before DELETE. Expired items remain visible until removed.
+- POST to the items collection to add a batch. PATCH an individual batch to correct the name, quantity, unit, categories or date. Compare edits with the original draft and send only changed fields. A name correction preserves another member’s quantity update. Close an unchanged draft without sending PATCH. Confirm removal by name before DELETE. Expired items remain visible until removed.
 - Recheck the session and memberships when the user returns to the tab. Redirect an expired session to /login. See [session renewal](login.md).
 
 ## Categories
 
-The picker starts with Ingredient selected. Select Consumable as well to apply both, or remove Ingredient. Type a label and select Add to include a new category. Saving an item makes that choice reusable by everyone in the fridge. Cancelling leaves the saved list unchanged. Removing a batch keeps the suggestions.
+The picker starts with Ingredient selected. Match built-in, saved and selected labels by trimmed lowercase text and display the spelling saved in the fridge. Select Consumable as well to apply both, or remove Ingredient. Type a label and select Add to include a new category. Saving an item makes that choice reusable by everyone in the fridge. Cancelling leaves the saved list unchanged. Removing a batch keeps the suggestions.
 
 GET /api/fridges/:fridgeId/categories lists saved labels for members only. POST requires a `categories` array of 1–20 unique labels, up to 50 characters each. Trim spaces and match existing labels case-insensitively. PATCH replaces the selection when supplied and keeps it when omitted. The item and new choices save in one transaction. Inventory displays every selected label.
 

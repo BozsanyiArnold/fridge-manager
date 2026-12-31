@@ -43,7 +43,9 @@ beforeEach(() => {
       if (url === '/api/auth/me')
         return Response.json({ email: 'me@example.com' })
       if (url === '/api/fridges/k/categories')
-        return Response.json(rows.length ? ['Dairy'] : [])
+        return Response.json(
+          rows.length ? ['Dairy', ...rows[0].categories] : [],
+        )
       if (url === '/api/metrics') return Response.json(units)
       if (url === '/api/fridges') {
         if (init?.method === 'POST') fridges = [fridge]
@@ -51,7 +53,10 @@ beforeEach(() => {
       }
       if (url === path || url === path + '/a') {
         if (init?.method === 'DELETE') rows = []
-        if (init?.body) rows = [{ ...milk, ...JSON.parse(init.body as string) }]
+        if (init?.body) {
+          const original = init.method === 'PATCH' ? rows[0] : milk
+          rows = [{ ...original, ...JSON.parse(init.body as string) }]
+        }
         return Response.json(rows)
       }
       throw new Error('Unexpected request')
@@ -74,6 +79,19 @@ function change(name: RegExp, value: string) {
 async function click(text: string) {
   fireEvent.click(await screen.findByText(text))
 }
+
+it('locks the fridge name and Cancel while creation is pending', async () => {
+  open('/dashboard')
+  await click('Create fridge')
+  change(/^Fridge name/, 'Garage')
+  const delayed = Promise.withResolvers<Response>()
+  send.mockReturnValueOnce(delayed.promise)
+  await click('Create fridge')
+  expect(screen.getByLabelText(/^Fridge name/)).toBeDisabled()
+  expect(screen.getByText('Cancel')).toBeDisabled()
+  delayed.resolve(Response.json(fridge))
+  await screen.findByText(/This fridge is empty/)
+})
 
 it('preserves an unsaved fridge name when the brand links to the current dashboard', async () => {
   open('/dashboard')
@@ -125,6 +143,55 @@ function date(days: number) {
     .toISOString()
     .slice(0, 10)
 }
+
+it('moves dashboard totals across local midnight without a request', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date(2027, 2, 27, 23, 59))
+  fridges = [
+    {
+      ...fridge,
+      items: [
+        milk,
+        { ...milk, id: 'b', name: 'Jam', expirationDate: date(0) },
+        { ...milk, id: 'c', name: 'Cream', expirationDate: date(5) },
+      ],
+    },
+  ]
+  open('/dashboard')
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: /Expired 1/ })).toBeVisible(),
+  )
+  const requests = send.mock.calls.length
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120000)
+  })
+  expect(screen.getByRole('button', { name: /Expired 2/ })).toBeVisible()
+  expect(send).toHaveBeenCalledTimes(requests)
+  fireEvent.click(screen.getByRole('button', { name: /Use soon 1/ }))
+  expect(screen.getByText(/Cream · Kitchen/)).toBeVisible()
+})
+
+it('updates inventory warnings on return even if the inventory is identical', async () => {
+  vi.setSystemTime(new Date(2027, 2, 27, 23, 59))
+  rows = [
+    { ...milk, expirationDate: date(0) },
+    { ...milk, id: 'b', name: 'Jam', expirationDate: date(5) },
+  ]
+  open()
+  const first = await screen.findByRole('row', { name: /Milk/ })
+  const second = screen.getByRole('row', { name: /Jam/ })
+  expect(first).toHaveAttribute('data-expiry', 'soon')
+  expect(second).toHaveAttribute('data-expiry', 'fresh')
+  vi.setSystemTime(new Date(2027, 2, 28, 0, 1))
+  fireEvent(document, new Event('visibilitychange'))
+  await waitFor(() => expect(first).toHaveAttribute('data-expiry', 'expired'))
+  expect(second).toHaveAttribute('data-expiry', 'soon')
+  expect(first).toBe(screen.getByRole('row', { name: /Milk/ }))
+  fireEvent.mouseOver(second)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(
+    'Expires in 4 days',
+  )
+})
 
 it('highlights whole rows and only shows the countdown in a tooltip', async () => {
   rows = [
@@ -239,6 +306,90 @@ it('aligns supplies with their own quantity, unit, date and actions', async () =
   expect(screen.getByLabelText(/^Amount/)).toHaveValue(0.25)
 })
 
+it('keeps a second member’s amount when only the name is edited after focus', async () => {
+  rows = [milk]
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: /^Edit / }))
+  change(/^Name/, 'Whole milk')
+  rows = [{ ...milk, amount: 2 }]
+  fireEvent.focus(window)
+  await waitFor(() =>
+    expect(send.mock.calls.filter(([url]) => url === path)).toHaveLength(2),
+  )
+  await click('Save item')
+  await screen.findByText('Whole milk')
+  expect(send).toHaveBeenCalledWith(
+    path + '/a',
+    expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Whole milk' }),
+    }),
+  )
+  expect(rows[0].amount).toBe(2)
+})
+
+it('skips an unchanged edit', async () => {
+  rows = [milk]
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: /^Edit / }))
+  await click('Save item')
+  expect(await screen.findByRole('table')).toBeVisible()
+  expect(send.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(
+    false,
+  )
+})
+
+it('uses the active unit id when retyping the label of a removed unit', async () => {
+  rows = [
+    { ...milk, metric: { ...milk.metric, id: 'old', deletedAt: '2026-01-01' } },
+  ]
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: /^Edit / }))
+  change(/^Choose/, '')
+  change(/^Choose/, milk.metric.label)
+  await click('Save item')
+  await screen.findByRole('table')
+  expect(send).toHaveBeenCalledWith(
+    path + '/' + milk.id,
+    expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ metricId: milk.metric.id }),
+    }),
+  )
+})
+
+it('selects a lowercase built-in once when adding and editing a batch', async () => {
+  rows = [{ ...milk, categories: ['ingredient'] }]
+  open()
+  await click('Add item')
+  change(/^Name/, 'Cheese')
+  await click('L')
+  change(/^Amount/, '1')
+  change(/^Expiration/, '2099-01-01')
+  const picker = screen.getByRole('combobox', { name: 'Categories' })
+  fireEvent.focus(picker)
+  fireEvent.mouseDown(picker)
+  const options = await screen.findAllByRole('option', { name: /ingredient/i })
+  expect(options).toHaveLength(1)
+  expect(options[0]).toHaveAttribute('aria-selected', 'true')
+  fireEvent.keyDown(picker, { key: 'Escape' })
+  await click('Save item')
+  await screen.findByText('Cheese')
+  expect(rows[0].categories).toEqual(['ingredient'])
+  fireEvent.click(await screen.findByRole('button', { name: /^Edit / }))
+  const editPicker = screen.getByRole('combobox', { name: 'Categories' })
+  fireEvent.focus(editPicker)
+  fireEvent.mouseDown(editPicker)
+  expect(
+    await screen.findAllByRole('option', { name: /ingredient/i }),
+  ).toHaveLength(1)
+  await click('Consumable')
+  fireEvent.keyDown(editPicker, { key: 'Escape' })
+  await click('Save item')
+  await screen.findByText('Cheese')
+  expect(rows[0].categories).toEqual(['ingredient', 'Consumable'])
+})
+
 it('adds a batch, retries a failed save, edits it and confirms removal', async () => {
   open()
   await click('Add item')
@@ -300,8 +451,6 @@ it('adds a batch, retries a failed save, edits it and confirms removal', async (
       body: JSON.stringify({
         name: 'Cream',
         amount: 2,
-        categories: ['Ingredient', 'Consumable', 'Dairy'],
-        expirationDate: '2000-01-01',
       }),
     }),
   )

@@ -1,6 +1,7 @@
 import { Button, IconButton, Tooltip } from '@mui/material'
 import { Clock, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
+import { useLocalDay } from '../useLocalDay'
 import { expiryWarning } from '../expiry'
 import type { Item } from '../types'
 
@@ -17,6 +18,7 @@ export default function InventoryTable({
   onEdit: (item: Item) => void
   onRemove: (id: string) => Promise<void>
 }) {
+  const today = useLocalDay()
   const [removing, setRemoving] = useState('')
   return (
     <div className="panel inventory">
@@ -43,7 +45,10 @@ export default function InventoryTable({
         </thead>
         <tbody>
           {items.map((item) => {
-            const { status, message } = expiryWarning(item.expirationDate)
+            const { status, message } = expiryWarning(
+              item.expirationDate,
+              today,
+            )
             return (
               <Tooltip
                 key={item.id}
